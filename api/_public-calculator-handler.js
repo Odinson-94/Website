@@ -208,6 +208,23 @@ function resolveCanonicalTool(calculator, inputs) {
   return tool;
 }
 
+// The service's own reason, with each input called what its box is called.
+function refusalReason(calculator, result) {
+  const reason = [].concat(result.errors || result.error || result.message || [])[0];
+  if (typeof reason !== 'string' || !reason || reason.length > 300 || PRIVATE_RESULT_TEXT.test(reason)) {
+    return 'The canonical calculator rejected these inputs.';
+  }
+  const labels = new Map();
+  const collect = (fields) => fields.forEach((field) => {
+    const name = field.path.split('.').pop();
+    if (!labels.has(name)) labels.set(name, field.label);
+    if (field.itemFields) collect(field.itemFields);
+  });
+  collect(calculator.fields);
+  const named = reason.replace(/\b[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+\b/g, (name) => labels.get(name) || name);
+  return /[.!?]$/.test(named) ? named : `${named}.`;
+}
+
 function canonicalInputs(calculator, inputs) {
   const clean = structuredClone(inputs);
   for (const field of calculator.fields.filter((item) => item.submit === false)) deletePath(clean, field.path);
@@ -352,7 +369,7 @@ async function calculate(response, calculator, body, settings) {
   const canonicalTool = resolveCanonicalTool(calculator, body.inputs);
   const toolInputs = canonicalInputs(calculator, body.inputs);
   const result = await settings.invokePublicTool(canonicalTool, toolInputs, settings);
-  if (result.ok !== true) throw new Error('The canonical calculator rejected these inputs.');
+  if (result.ok !== true) throw new CalculatorHttpError(400, refusalReason(calculator, result), 'inputs_refused');
   const exportRequest = result.export_request;
   if (!exportRequest || exportRequest.tool_name !== 'calc_export_pdf' || !exportRequest.inputs) {
     throw new Error('The canonical calculator returned no approved PDF handoff.');
@@ -446,4 +463,4 @@ function createHandler(dependencies = {}) {
 
 const handler = createHandler();
 module.exports = handler;
-module.exports._test = { sign, verify, validateInputs, validateBody, resolveCanonicalTool, canonicalInputs, publicCalculationResult, routeParts, calculators, ZONE_MODE_TO_TOOL, createHandler, callTool, invokePublicTool, CalculatorHttpError };
+module.exports._test = { sign, verify, validateInputs, validateBody, resolveCanonicalTool, canonicalInputs, refusalReason, publicCalculationResult, routeParts, calculators, ZONE_MODE_TO_TOOL, createHandler, callTool, invokePublicTool, CalculatorHttpError };

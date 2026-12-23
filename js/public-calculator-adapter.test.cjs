@@ -15,6 +15,7 @@ const calculator = {
       itemFields: [{ path: 'area', label: 'Area', type: 'number', min: 1, step: 'any', required: true }] },
   ],
 };
+const { calculators, refusalReason, validateInputs } = require('../api/_public-calculator-handler.js')._test;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function page(using = calculator) {
@@ -272,4 +273,64 @@ test('a measured decimal is accepted, a part of a room is not', async () => {
   p.type('[name="construction_year"]', '1965.5');
   await p.calculate();
   assert.equal(errorBeside(p, '[name="construction_year"]'), 'Enter a whole number.');
+});
+
+const CABLE_WARNINGS = [
+  'Breaking capacity not assessed: device rating and prospective fault current are required.',
+  'Phase thermal verification requires the source phase/neutral fault-current interval.',
+];
+const cableWarned = async (warnings = CABLE_WARNINGS) => {
+  const p = await publishedPage('calc-cable');
+  answerWith(p, { result: { verification_issues: warnings } });
+  await p.calculate();
+  p.asks = (entry) => p.window.document.querySelectorAll('.public-calculator__warning')[entry];
+  p.fillIn = (entry, name, value) => {
+    const box = p.asks(entry).querySelector(`[data-sets="overrides.${name}"]`);
+    box.value = value;
+    box.dispatchEvent(new p.window.Event('input', { bubbles: true }));
+  };
+  p.useFigures = async (entry) => { p.asks(entry).querySelector('button').click(); await settle(); await settle(); };
+  return p;
+};
+
+test('a cable warning takes the missing figures where it is shown, and calculates again', async () => {
+  const p = await cableWarned();
+  assert.equal(p.calls.length, 1);
+  assert.equal(p.calls[0].inputs.overrides.device_standard, undefined);
+  p.fillIn(1, 'prospective_fault_kA', '3');
+  assert.equal(p.asks(0).querySelector('[data-sets="overrides.prospective_fault_kA"]').value, '3', 'the same box in another warning follows');
+  await p.useFigures(1);
+  assert.equal(p.calls.length, 1, 'nothing is sent while a figure is missing');
+  assert.equal(p.asks(1).querySelectorAll('.public-calculator__error').length, 3);
+  p.fillIn(1, 'device_standard', 'BS EN 61009-1');
+  p.fillIn(1, 'device_declared_breaking_capacity_kA', '10');
+  p.fillIn(1, 'device_declared_let_through_A2s', '15000');
+  answerWith(p, { result: { verification_issues: [] } });
+  await p.useFigures(1);
+  assert.equal(p.calls.length, 2);
+  const { overrides } = p.calls[1].inputs;
+  assert.deepEqual([overrides.prospective_fault_kA, overrides.device_standard, overrides.device_declared_breaking_capacity_kA, overrides.device_declared_let_through_A2s], [3, 'BS EN 61009-1', 10, 15000]);
+  assert.equal(p.$('.public-calculator__warning'), null);
+  validateInputs(calculators.get('calc-cable'), p.calls[1].inputs);
+});
+
+test('every warning has a button, even one the page has no boxes for', async () => {
+  const p = await cableWarned(['A new kind of warning.']);
+  p.asks(0).querySelector('button').click();
+  assert.equal(p.window.document.activeElement.name, 'circuit_type');
+});
+
+test('one device figure on its own asks for the others it depends on', async () => {
+  const p = await publishedPage('calc-cable');
+  p.type('[name="overrides.device_declared_let_through_A2s"]', '15000');
+  await p.calculate();
+  assert.equal(p.calls.length, 0);
+  assert.equal(errorBeside(p, '[name="overrides.prospective_fault_kA"]'), 'Enter a value.');
+  assert.equal(errorBeside(p, '[name="overrides.device_standard"]:not([disabled])'), 'Choose an option.');
+});
+
+test('a refusal gives the calculator\'s own reason in the words on the page', () => {
+  const heatLoss = { fields: [{ path: 'internal_temp_c', label: 'Room temperature' }, { path: 'external_temp_c', label: 'Outside temperature' }] };
+  assert.equal(refusalReason(heatLoss, { ok: false, errors: ['internal_temp_c must exceed external_temp_c'] }), 'Room temperature must exceed Outside temperature.');
+  assert.equal(refusalReason(heatLoss, { ok: false }), 'The canonical calculator rejected these inputs.');
 });
