@@ -17,6 +17,72 @@
         {"path": "result.volt_drop.assessment.Vd_percent", "label": "Voltage drop", "unit": "%"}
       ],
       "warningPaths": ["result.verification_issues"],
+      "warningHelp": [
+        {
+          "match": "Breaking capacity not assessed",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA"],
+          "advice": "Enter these from the device's data sheet and this check is finished."
+        },
+        {
+          "match": "Generic device ADS verification",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished.",
+          "whenGiven": {
+            "fields": ["ze_ohms", "length_m"],
+            "advice": "The earth fault current is too low to trip this device at once. Check the loop impedance and the route length."
+          }
+        },
+        {
+          "match": "Out of curve",
+          "fields": ["overrides.prospective_fault_kA"],
+          "advice": "The earth fault current is too low to trip this device at once. Check the loop impedance and the route length.",
+          "whenGiven": {
+            "fields": ["ze_ohms", "length_m"],
+            "advice": "The earth fault current is too low to trip this device at once. Check the loop impedance and the route length."
+          }
+        },
+        {
+          "match": "MCCB disconnection",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished.",
+          "whenGiven": {
+            "fields": ["overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s", "ze_ohms"],
+            "advice": "Check these figures. If they are right, the earth fault current is too low to trip this device at once."
+          }
+        },
+        {
+          "match": "MCCB/CPC",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished.",
+          "whenGiven": {
+            "fields": ["overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s", "ze_ohms"],
+            "advice": "Check these figures. If they are right, the earth fault current is too low to trip this device at once."
+          }
+        },
+        {
+          "match": "Selected device energy",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished."
+        },
+        {
+          "match": "Phase thermal verification",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished.",
+          "whenGiven": {
+            "fields": ["ze_ohms", "length_m"],
+            "advice": "The earth fault current is too low to trip this device at once. Check the loop impedance and the route length."
+          }
+        },
+        {
+          "match": "CPC thermal verification",
+          "fields": ["overrides.prospective_fault_kA", "overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "advice": "Enter these from the device's data sheet and this check is finished.",
+          "whenGiven": {
+            "fields": ["ze_ohms", "length_m"],
+            "advice": "The earth fault current is too low to trip this device at once. Check the loop impedance and the route length."
+          }
+        }
+      ],
       "slug": "cable-sizing-calculator",
       "title": "Cable Sizing Calculator",
       "canonicalTool": "cable_size_circuit_typical",
@@ -216,6 +282,95 @@
           "min": 0.5,
           "step": 0.5,
           "dependsOn": { "path": "cpc_mode", "values": ["declared"] }
+        },
+        {
+          "path": "overrides.prospective_fault_kA",
+          "label": "Prospective fault current at the device",
+          "type": "number",
+          "unit": "kA",
+          "min": 0.01,
+          "step": 0.01,
+          "warned": true,
+          "requiredWith": ["overrides.device_standard", "overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "hint": "Measured or worked out where the device is fitted."
+        },
+        {
+          "path": "overrides.device_standard",
+          "label": "Device standard",
+          "type": "select",
+          "placeholder": "Not given",
+          "warned": true,
+          "requiredWith": ["overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "dependsOn": { "path": "circuit_type", "values": ["kitchen_sockets", "sockets", "lighting", "shower", "fixed_appliance"] },
+          "options": [{ "value": "BS EN 61009-1", "label": "BS EN 61009-1 · RCBO" }]
+        },
+        {
+          "path": "overrides.device_standard",
+          "label": "Device standard",
+          "type": "select",
+          "placeholder": "Not given",
+          "warned": true,
+          "requiredWith": ["overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "dependsOn": { "path": "circuit_type", "values": ["ahu"] },
+          "options": [{ "value": "BS EN 60898-1", "label": "BS EN 60898-1 · Circuit breaker (MCB)" }]
+        },
+        {
+          "path": "overrides.device_standard",
+          "label": "Device standard",
+          "type": "select",
+          "placeholder": "Not given",
+          "warned": true,
+          "requiredWith": ["overrides.device_declared_breaking_capacity_kA", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "dependsOn": { "path": "circuit_type", "values": ["submain"] },
+          "options": [{ "value": "BS EN 60947-2", "label": "BS EN 60947-2 · Moulded-case circuit breaker (MCCB)" }]
+        },
+        {
+          "path": "overrides.device_declared_breaking_capacity_kA",
+          "label": "Device breaking capacity",
+          "type": "number",
+          "unit": "kA",
+          "min": 0.1,
+          "max": 25,
+          "step": 0.1,
+          "warned": true,
+          "requiredWith": ["overrides.device_standard", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "dependsOn": { "path": "circuit_type", "values": ["kitchen_sockets", "sockets", "lighting", "shower", "fixed_appliance", "ahu"] },
+          "hint": "Printed on the device and in its data sheet."
+        },
+        {
+          "path": "overrides.device_declared_breaking_capacity_kA",
+          "label": "Device breaking capacity",
+          "type": "number",
+          "unit": "kA",
+          "min": 0.1,
+          "max": 150,
+          "step": 0.1,
+          "warned": true,
+          "requiredWith": ["overrides.device_standard", "overrides.device_declared_let_through_A2s", "overrides.device_declared_clearing_time_s"],
+          "dependsOn": { "path": "circuit_type", "values": ["submain"] },
+          "hint": "Printed on the device and in its data sheet."
+        },
+        {
+          "path": "overrides.device_declared_let_through_A2s",
+          "label": "Device let-through energy",
+          "type": "number",
+          "unit": "A²s",
+          "min": 1,
+          "step": 1,
+          "warned": true,
+          "requiredWith": ["overrides.device_declared_clearing_time_s"],
+          "hint": "Read from the maker's I²t curve at the prospective fault current."
+        },
+        {
+          "path": "overrides.device_declared_clearing_time_s",
+          "label": "Device clearing time",
+          "type": "number",
+          "unit": "s",
+          "min": 0.001,
+          "step": 0.001,
+          "warned": true,
+          "dependsOn": { "path": "circuit_type", "values": ["submain"] },
+          "hint": "Read from the maker's time-current curve at the earth fault current."
         }
       ]
     },
@@ -1786,7 +1941,12 @@
       "title": "Heat Pump Calculator",
       "canonicalTool": "calc_heat_pump_size",
       "standard": "Manufacturer-neutral duty estimate",
-      "summary": "Estimate design duty without recommending a manufacturer or product.",
+      "summary": "Estimate design duty, winter energy use and running cost without recommending a manufacturer or product.",
+      "headline": [
+        {"path": "required_duty_kw", "label": "Required heat pump duty", "unit": "kW"},
+        {"path": "winter_estimate.electricity_consumed_kwh", "label": "Winter electricity use", "unit": "kWh"},
+        {"path": "winter_estimate.winter_running_cost_gbp", "label": "Winter running cost (£)"}
+      ],
       "fields": [
         {
           "path": "design_heat_loss_kw",
@@ -1834,6 +1994,105 @@
           "required": true,
           "default": -5,
           "step": 0.1
+        },
+        {
+          "path": "timeclock_hours_per_day",
+          "label": "Running hours each day",
+          "type": "number",
+          "unit": "h",
+          "required": true,
+          "default": 16,
+          "min": 1,
+          "max": 24,
+          "step": 0.5,
+          "hint": "Hours the heating is programmed to be on."
+        },
+        {
+          "path": "days_per_week",
+          "label": "Running days each week",
+          "type": "number",
+          "unit": "days",
+          "required": true,
+          "default": 7,
+          "min": 1,
+          "max": 7,
+          "step": 1
+        },
+        {
+          "path": "winter_weeks",
+          "label": "Weeks of heating",
+          "type": "number",
+          "unit": "weeks",
+          "required": true,
+          "default": 20,
+          "min": 1,
+          "max": 52,
+          "step": 1
+        },
+        {
+          "path": "internal_temp_c",
+          "label": "Room temperature",
+          "type": "number",
+          "unit": "°C",
+          "required": true,
+          "default": 21,
+          "min": 5,
+          "max": 30,
+          "step": 0.1
+        },
+        {
+          "path": "average_winter_external_temp_c",
+          "label": "Average outside temperature over those weeks",
+          "type": "number",
+          "unit": "°C",
+          "required": true,
+          "default": 6,
+          "min": -20,
+          "max": 25,
+          "step": 0.1
+        },
+        {
+          "path": "scop",
+          "label": "Heating efficiency (SCOP)",
+          "type": "number",
+          "required": true,
+          "default": 3,
+          "min": 1,
+          "max": 8,
+          "step": 0.01,
+          "hint": "From the maker's data at your flow temperature."
+        },
+        {
+          "path": "dhw_daily_kwh",
+          "label": "Hot-water heat each day",
+          "type": "number",
+          "unit": "kWh",
+          "required": true,
+          "default": 60,
+          "min": 0,
+          "step": 1
+        },
+        {
+          "path": "dhw_scop",
+          "label": "Hot-water efficiency (SCOP)",
+          "type": "number",
+          "required": true,
+          "default": 2.5,
+          "min": 1,
+          "max": 8,
+          "step": 0.01
+        },
+        {
+          "path": "electricity_tariff_gbp_per_kwh",
+          "label": "Electricity price",
+          "type": "number",
+          "unit": "£/kWh",
+          "required": true,
+          "default": 0.28,
+          "min": 0.01,
+          "max": 5,
+          "step": 0.001,
+          "hint": "Use the price on your own contract."
         }
       ]
     },

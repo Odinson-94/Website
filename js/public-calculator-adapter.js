@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const ASSET_REVISION = "20260807-blockchat1";
+  const ASSET_REVISION = "20261223-warnings1";
   const CONFIG_URL = `/data/public-calculator-config.json?v=${ASSET_REVISION}`;
   const RESPONSIBILITY_NOTICE = "The user is responsible for verifying every input, assumption, standard, result and its suitability, and for obtaining competent-person review. Adelphos accepts no responsibility for decisions made using this calculation.";
 
@@ -99,7 +99,8 @@
 
   // What a box left blank, or a name the service doesn't store, means for the answer.
   function assumptionFor(field, control) {
-    if (control.disabled) return "";
+    // A figure the answer itself warns about is asked for beside that warning.
+    if (control.disabled || field.warned) return "";
     const value = control.value.trim();
     if (field.assumes) return field.assumes;
     if (value === "" && field.whenBlank) return `${field.label}: ${field.whenBlank}`;
@@ -109,7 +110,7 @@
 
   // A blank figure or choice nobody has described is still named, never passed over.
   function isUndescribedBlank(field, control) {
-    return !control.disabled && !field.hidden && !field.whenBlank && control.value === "" && ["number", "select"].includes(field.type);
+    return !control.disabled && !field.hidden && !field.warned && !field.whenBlank && control.value === "" && ["number", "select"].includes(field.type);
   }
 
   function renderAssumptions(container, { stated, blank }) {
@@ -123,7 +124,63 @@
     container.append(block);
   }
 
-  function renderResults(container, calculation, assumptions, calculator) {
+  // A warning opens the boxes that settle it, and works out a new answer from them.
+  function warningItem(warning, calculator, controls, calculateAgain) {
+    const item = element("li", "public-calculator__warning", String(warning));
+    const help = (calculator.warningHelp || []).find(({ match }) => String(warning).includes(match));
+    const inUse = (paths) => paths.map((path) => controls.find(({ field, control }) => field.path === path && !control.disabled)).filter(Boolean);
+    let asked = help ? inUse(help.fields) : [];
+    let advice = help && help.advice;
+    if (help && help.whenGiven && asked.every(({ control }) => control.value !== "")) {
+      asked = inUse(help.whenGiven.fields);
+      advice = help.whenGiven.advice;
+    }
+    if (advice) item.append(element("p", "public-calculator__hint", advice));
+    if (!asked.length) {
+      const open = element("button", "signup-btn secondary", "Open the inputs");
+      open.type = "button";
+      open.addEventListener("click", () => controls.find(({ control, wrapper }) => !control.disabled && !wrapper.hidden)?.control.focus());
+      item.append(open);
+      return item;
+    }
+    const grid = element("div", "public-calculator__grid");
+    const boxes = asked.map(({ field, control }) => {
+      const wrapper = element("label", "public-calculator__field");
+      const label = element("span", "public-calculator__label", field.label);
+      if (field.unit) label.append(element("small", "", field.unit));
+      const box = control.cloneNode(true);
+      box.removeAttribute("name");
+      box.dataset.sets = field.path;
+      box.value = control.value;
+      box.required = true;
+      wrapper.append(label, box);
+      if (field.hint) wrapper.append(element("small", "public-calculator__hint", field.hint));
+      box.addEventListener("input", () => {
+        clearRefused(wrapper);
+        // The same figure may be asked for by the next warning too.
+        item.parentElement.querySelectorAll("[data-sets]").forEach((other) => { if (other !== box && other.dataset.sets === field.path) other.value = box.value; });
+      });
+      grid.append(wrapper);
+      return { box, wrapper, control };
+    });
+    const use = element("button", "signup-btn secondary", "Use these figures and calculate again");
+    use.type = "button";
+    use.addEventListener("click", () => {
+      clearRefused(item);
+      const refused = boxes.filter(({ box }) => isRefused(box));
+      if (refused.length) {
+        refused.forEach(({ box, wrapper }) => markRefused(wrapper, box, refusalReason(box)));
+        refused[0].box.focus();
+        return;
+      }
+      boxes.forEach(({ box, control }) => { control.value = box.value; });
+      calculateAgain();
+    });
+    item.append(grid, use);
+    return item;
+  }
+
+  function renderResults(container, calculation, assumptions, calculator, controls, calculateAgain) {
     container.replaceChildren();
     const heading = element("div", "public-calculator__result-heading");
     heading.append(element("span", "public-calculator__eyebrow", "Protected Adelphos result"));
@@ -159,7 +216,7 @@
       const warningBlock = element("div", "public-calculator__warnings");
       warningBlock.append(element("strong", "", "Warnings and review points"));
       const warningList = element("ul");
-      warnings.forEach((warning) => warningList.append(element("li", "", String(warning))));
+      warnings.forEach((warning) => warningList.append(warningItem(warning, calculator, controls, calculateAgain)));
       warningBlock.append(warningList);
       container.append(warningBlock);
     }
@@ -218,6 +275,14 @@
     };
   }
 
+  // True when any of the named boxes holds a figure other than zero.
+  function hasPartner(paths, values) {
+    return [].concat(paths).some((path) => {
+      const partner = values.get(path);
+      return partner !== undefined && partner !== "" && Number(partner) !== 0;
+    });
+  }
+
   function repeaterControl(field) {
     const wrapper = element("fieldset", "public-calculator__repeater");
     const legend = element("legend", "public-calculator__repeater-title", field.label);
@@ -256,10 +321,7 @@
         const values = new Map(itemControls.map(({ field: itemField, control }) => [itemField.path, control.value]));
         itemControls.forEach(({ field: itemField, control, wrapper: itemWrapper, setDisabled }) => {
           // A count needs its coefficient, and a figure needs its unit.
-          if (itemField.requiredWith) {
-            const partner = values.get(itemField.requiredWith);
-            control.required = partner !== "" && Number(partner) !== 0;
-          }
+          if (itemField.requiredWith) control.required = hasPartner(itemField.requiredWith, values);
           if (!itemField.dependsOn) return;
           const active = (itemField.dependsOn.values || []).map(String).includes(String(values.get(itemField.dependsOn.path)));
           itemWrapper.hidden = !active;
@@ -446,6 +508,11 @@
         wrapper.hidden = Boolean(field.hidden) || !active;
         setDisabled(!active);
       });
+      // Only the boxes in use can ask for a partner.
+      const inUse = new Map(controls.filter(({ control }) => !control.disabled).map(({ field, control }) => [field.path, control.value]));
+      controls.forEach(({ field, control }) => {
+        if (field.requiredWith) control.required = hasPartner(field.requiredWith, inUse);
+      });
     }
     controls.forEach(({ control }) => control.addEventListener("change", updateConditionalFields));
     updateConditionalFields();
@@ -496,6 +563,7 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       clearRefused(form);
+      updateConditionalFields();
       controls.forEach(({ updateConditions }) => updateConditions?.());
       // A group of rows also counts as invalid, but only its boxes can say why.
       const refused = Array.from(form.querySelectorAll("input:invalid, select:invalid")).filter(isRefused);
@@ -539,7 +607,7 @@
         if (!body || body.ok !== true || !body.calculation) {
           throw new Error("The calculation service did not return the required canonical result envelope.");
         }
-        renderResults(result, body.calculation, assumptions, calculator);
+        renderResults(result, body.calculation, assumptions, calculator, controls, () => form.requestSubmit());
         result.hidden = false;
         calculationToken = String(body.report && body.report.calculationToken || "");
         reportFilename = String(body.report && body.report.filename || reportFilename);
@@ -555,6 +623,13 @@
           .filter(({ field, control }) => !control.disabled && field.label && error.message.startsWith(`${field.label} `))
           .sort((a, b) => b.field.label.length - a.field.label.length)[0];
         if (named) markRefused(named.wrapper, named.control, error.message);
+        if (error.reason === "inputs_refused") {
+          const place = named || controls.find(({ control, wrapper }) => !control.disabled && !wrapper.hidden);
+          const go = element("button", "signup-btn secondary", named ? `Change ${named.field.label.toLowerCase()}` : "Open the inputs");
+          go.type = "button";
+          go.addEventListener("click", () => place.control.focus());
+          status.append(element("br"), go);
+        }
       } finally {
         calculateButton.disabled = false;
       }
