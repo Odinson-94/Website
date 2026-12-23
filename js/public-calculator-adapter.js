@@ -347,6 +347,19 @@
     status.replaceChildren(document.createTextNode(`${error.message} This calculator never falls back to browser arithmetic.`));
   }
 
+  const ACCOUNT_LINKS = [["Log in", "https://chat.adelphos.ai/login"], ["sign up", "https://chat.adelphos.ai/register"]];
+
+  // A report is handed over once and then deleted, so keeping one needs an account.
+  function showReportGone(status, message) {
+    const [login, register] = ACCOUNT_LINKS.map(([words, address]) => {
+      const link = element("a", "", words);
+      link.href = address;
+      return link;
+    });
+    status.replaceChildren(document.createTextNode(`${message} `), login, document.createTextNode(" or "), register,
+      document.createTextNode(" to save your reports."));
+  }
+
   // The words shown beside a box whose value the browser refuses.
   function refusalReason(control) {
     const { validity } = control;
@@ -531,7 +544,7 @@
         reportFilename = String(body.report && body.report.filename || reportFilename);
         pdfButton.disabled = !calculationToken;
         status.textContent = calculationToken
-          ? "Calculation complete. The PDF report is ready."
+          ? "Calculation complete. The PDF report is ready. You can download it once."
           : "Calculation complete. PDF download was not included in this response.";
       } catch (error) {
         if (askedVersion !== inputsVersion) return;
@@ -550,6 +563,9 @@
       if (!calculationToken) return;
       pdfButton.disabled = true;
       status.textContent = "Preparing the branded Adelphos PDF…";
+      const askedToken = calculationToken;
+      const say = (show) => { if (askedToken === calculationToken) show(); };
+      let started = false;
       try {
         const response = await fetch(endpoint(api.reportTemplate, calculator.id), {
           method: "POST",
@@ -562,6 +578,7 @@
           if (contentType.toLowerCase().includes("application/json")) await readJson(response);
           throw new Error("The report service did not return an application/pdf response.");
         }
+        started = true;
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         const link = element("a");
@@ -571,11 +588,24 @@
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        status.textContent = "PDF report downloaded.";
+        say(() => {
+          calculationToken = "";
+          showReportGone(status, "PDF report downloaded, and deleted from our server.");
+        });
       } catch (error) {
-        showServiceError(status, error);
+        say(() => {
+          if (error.reason === "report_downloaded") {
+            calculationToken = "";
+            showReportGone(status, error.message);
+          } else if (started) {
+            calculationToken = "";
+            status.textContent = "The download was interrupted. Calculate again for a fresh report.";
+          } else {
+            status.textContent = `The PDF report was not made: ${error.message}`;
+          }
+        });
       } finally {
-        pdfButton.disabled = false;
+        say(() => { pdfButton.disabled = !calculationToken; });
       }
     });
   }

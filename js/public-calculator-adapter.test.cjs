@@ -111,6 +111,66 @@ const choose = (p, selector, value) => { p.$(selector).value = value; p.$(select
 const errorBeside = (p, selector) => p.$(selector).parentElement.querySelector('.public-calculator__error')?.textContent;
 const assumed = (p) => p.$('.public-calculator__assumptions')?.textContent || '';
 
+async function reportPage(report) {
+  const p = await page();
+  p.window.URL.createObjectURL = () => 'blob:made-up';
+  p.window.URL.revokeObjectURL = () => {};
+  p.window.HTMLAnchorElement.prototype.click = function click() { p.saved = this.download; };
+  const calculated = p.window.fetch;
+  p.window.fetch = async (url, options) => (String(url).startsWith('/report') ? report(p) : calculated(url, options));
+  await p.calculate();
+  assert.match(p.status(), /You can download it once/);
+  p.pdf = p.$('.public-calculator__actions .secondary');
+  p.click = async () => { p.pdf.click(); await settle(); await settle(); };
+  p.links = () => Array.from(p.window.document.querySelectorAll('.public-calculator__status a'), (link) => link.href);
+  return p;
+}
+const ACCOUNT = ['https://chat.adelphos.ai/login', 'https://chat.adelphos.ai/register'];
+const pdfAnswer = (blob) => ({ ok: true, status: 200, headers: { get: () => 'application/pdf' }, blob });
+const refusal = (status, body) => ({ ok: false, status, headers: { get: () => 'application/json' }, json: async () => body });
+
+test('a report downloads once, then offers log in or sign up', async () => {
+  const p = await reportPage(() => pdfAnswer(async () => ({})));
+  await p.click();
+  assert.equal(p.saved, 'test-adelphos-report.pdf');
+  assert.equal(p.pdf.disabled, true);
+  assert.match(p.status(), /downloaded, and deleted from our server\. Log in or sign up to save your reports/);
+  assert.deepEqual(p.links(), ACCOUNT);
+  assert.equal(p.$('.public-calculator__result').hidden, false);
+  await p.calculate();
+  assert.equal(p.pdf.disabled, false);
+});
+
+test('a report already downloaded is refused with log in or sign up', async () => {
+  const p = await reportPage(() => refusal(410, { ok: false, detail: 'This report has already been downloaded.', reason: 'report_downloaded' }));
+  await p.click();
+  assert.equal(p.pdf.disabled, true);
+  assert.match(p.status(), /already been downloaded\. Log in or sign up/);
+  assert.deepEqual(p.links(), ACCOUNT);
+});
+
+test('an interrupted download asks for a new calculation, a failed one can be tried again', async () => {
+  const broken = await reportPage(() => pdfAnswer(async () => { throw new TypeError('network error'); }));
+  await broken.click();
+  assert.equal(broken.pdf.disabled, true);
+  assert.match(broken.status(), /interrupted\. Calculate again/);
+  const failed = await reportPage(() => refusal(502, { ok: false, detail: 'The report service is busy.' }));
+  await failed.click();
+  assert.equal(failed.pdf.disabled, false);
+  assert.match(failed.status(), /not made: The report service is busy/);
+});
+
+test('an edit during the download leaves the newer message in place', async () => {
+  let deliver;
+  const p = await reportPage(() => new Promise((resolve) => { deliver = resolve; }));
+  await p.click();
+  p.type('input', '12');
+  deliver(pdfAnswer(async () => ({})));
+  await settle(); await settle();
+  assert.match(p.status(), /input has changed/);
+  assert.equal(p.pdf.disabled, true);
+});
+
 test('no public page has a blank figure that is neither asked for nor described', () => {
   const quiet = [];
   const look = (id, fields) => fields.forEach((field) => {

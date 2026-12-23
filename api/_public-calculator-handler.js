@@ -379,7 +379,10 @@ async function report(response, calculator, body, settings) {
   const token = verify(body.calculationToken, settings.tokenSecret);
   if (token.calculatorId !== calculator.id || !calculatorAllowsTool(calculator, token.canonicalTool)) throw new Error('The report token does not belong to this calculator.');
   const tokenId = crypto.createHash('sha256').update(String(body.calculationToken)).digest('hex');
-  if (!await claimReportToken(tokenId, token, settings)) throw new Error('The report token has already been used.');
+  // One download per report. The service deletes its file as it hands it over, and keeps no other copy.
+  if (!await claimReportToken(tokenId, token, settings)) {
+    throw new CalculatorHttpError(410, 'This report has already been downloaded. Each report can be downloaded once, then it is deleted.', 'report_downloaded');
+  }
   try {
     const delivered = await settings.invokePublicTool('calc_export_pdf', token.exportInputs, settings);
     const downloadTicketId = delivered.download_ticket_id
