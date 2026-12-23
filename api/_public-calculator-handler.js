@@ -174,6 +174,19 @@ function fieldAllowsPath(field, suppliedPath) {
   return Boolean(match && (field.itemFields || []).some((itemField) => itemFieldAllowsPath(itemField, match[2])));
 }
 
+// Some figures only mean something beside another input, or at the supplies the engine can check.
+function validateFieldPartners(field, inputs, fields) {
+  const missing = isMissing(getPath(inputs, field.path));
+  if (missing && field.requiredWith && !isMissing(getPath(inputs, field.requiredWith))) {
+    const partner = fields.find((item) => item.path === field.requiredWith);
+    throw new Error(`${field.label} is required with ${partner.label}.`);
+  }
+  if (!missing && field.onlyWith && !field.onlyWith.anyOf.some((allowed) => Object.entries(allowed)
+    .every(([path, value]) => getPath(inputs, path) === value))) {
+    throw new Error(`${field.label} ${field.onlyWith.reason}`);
+  }
+}
+
 function validateInputs(calculator, inputs) {
   if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) throw new Error('Inputs must be a JSON object.');
   const selectedMode = calculator.modeField ? getPath(inputs, calculator.modeField) : undefined;
@@ -191,6 +204,7 @@ function validateInputs(calculator, inputs) {
     const value = getPath(inputs, field.path);
     if (field.type === 'repeater') validateRepeaterField(field, value);
     else validateScalarField(field, value, field.label);
+    validateFieldPartners(field, inputs, fields);
   }
 }
 

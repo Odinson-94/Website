@@ -123,7 +123,20 @@
     container.append(block);
   }
 
-  function renderResults(container, calculation, assumptions, calculator) {
+  // One line per main figure, or one per room for a figure the service returns room by room.
+  function headlineRows(values, headline, choices) {
+    return headline
+      .filter(({ when }) => !when || choices.get(when.path) === when.value)
+      .flatMap(({ each, path, label, unit, words }) => (each ? valueAt(values, each) || [] : [values]).map((source) => {
+        const value = valueAt(source, path);
+        const name = each ? [source.room_ref, source.name].filter(Boolean).join(" ") : "";
+        return [name ? `${name}: ${label}` : label, words ? words[String(value)] : value, unit];
+      }))
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([label, value, unit]) => [label, `${typeof value === "number" ? Number(value.toFixed(3)) : value}${unit ? ` ${unit}` : ""}`]);
+  }
+
+  function renderResults(container, calculation, assumptions, calculator, choices) {
     container.replaceChildren();
     const heading = element("div", "public-calculator__result-heading");
     heading.append(element("span", "public-calculator__eyebrow", "Protected Adelphos result"));
@@ -133,10 +146,7 @@
     container.append(heading);
 
     const values = calculation.values || calculation.result || calculation;
-    const headline = (calculator.headline || [])
-      .map(({ path, label, unit }) => [label, valueAt(values, path), unit])
-      .filter(([, value]) => value !== undefined && value !== null)
-      .map(([label, value, unit]) => [label, `${typeof value === "number" ? Number(value.toFixed(3)) : value}${unit ? ` ${unit}` : ""}`]);
+    const headline = headlineRows(values, calculator.headline || [], choices);
     if (headline.length) {
       const list = resultList(headline);
       list.classList.add("public-calculator__headline");
@@ -217,6 +227,13 @@
     };
   }
 
+  // A count needs its coefficient, a figure needs its unit, and a check needs both its figures.
+  function requireWithPartner(field, control, values) {
+    if (!field.requiredWith) return;
+    const partner = values.get(field.requiredWith);
+    control.required = partner !== "" && Number(partner) !== 0;
+  }
+
   function repeaterControl(field) {
     const wrapper = element("fieldset", "public-calculator__repeater");
     const legend = element("legend", "public-calculator__repeater-title", field.label);
@@ -254,11 +271,7 @@
       const updateItemConditions = () => {
         const values = new Map(itemControls.map(({ field: itemField, control }) => [itemField.path, control.value]));
         itemControls.forEach(({ field: itemField, control, wrapper: itemWrapper, setDisabled }) => {
-          // A count needs its coefficient, and a figure needs its unit.
-          if (itemField.requiredWith) {
-            const partner = values.get(itemField.requiredWith);
-            control.required = partner !== "" && Number(partner) !== 0;
-          }
+          requireWithPartner(itemField, control, values);
           if (!itemField.dependsOn) return;
           const active = (itemField.dependsOn.values || []).map(String).includes(String(values.get(itemField.dependsOn.path)));
           itemWrapper.hidden = !active;
@@ -425,7 +438,8 @@
     function updateConditionalFields() {
       const selectedMode = modeControl ? modeControl.control.value : null;
       const controlValues = new Map(controls.map(({ field, control }) => [field.path, control.value]));
-      controls.forEach(({ field, wrapper, setDisabled }) => {
+      controls.forEach(({ field, control, wrapper, setDisabled }) => {
+        requireWithPartner(field, control, controlValues);
         const modeActive = !Array.isArray(field.modes) || field.modes.includes(selectedMode);
         const dependencyActive = !field.dependsOn || (field.dependsOn.values || []).map(String).includes(String(controlValues.get(field.dependsOn.path)));
         const active = modeActive && dependencyActive;
@@ -482,6 +496,7 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       clearRefused(form);
+      updateConditionalFields();
       controls.forEach(({ updateConditions }) => updateConditions?.());
       // A group of rows also counts as invalid, but only its boxes can say why.
       const refused = Array.from(form.querySelectorAll("input:invalid, select:invalid")).filter(isRefused);
@@ -510,6 +525,8 @@
         Object.keys(assumptions).forEach((kind) => assumptions[kind].push(...own[kind]));
       });
 
+      const choices = new Map(controls.filter(({ control }) => !control.disabled).map(({ field, control }) => [field.path, control.value]));
+
       calculateButton.disabled = true;
       clearAnswer("Calling the canonical Adelphos calculation service…");
       const askedVersion = inputsVersion;
@@ -525,7 +542,7 @@
         if (!body || body.ok !== true || !body.calculation) {
           throw new Error("The calculation service did not return the required canonical result envelope.");
         }
-        renderResults(result, body.calculation, assumptions, calculator);
+        renderResults(result, body.calculation, assumptions, calculator, choices);
         result.hidden = false;
         calculationToken = String(body.report && body.report.calculationToken || "");
         reportFilename = String(body.report && body.report.filename || reportFilename);
