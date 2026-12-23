@@ -218,6 +218,23 @@ test('fittings need their loss coefficient, and none is needed without fittings'
   }
 });
 
+test('Condensate Drainage asks for the drain length and leads with the fall and trap depth', async () => {
+  const p = await publishedPage('calc-drainage');
+  answerWith(p, { selected_pipe: { pipe: '21.5 mm overflow', capacity_l_s: 0.0337 }, drain_run: { drop_along_drain_mm: 200 }, water_trap: { trap_depth_mm: 133, water_seal_mm: 38 } });
+  p.type('[name="drain_length_m"]', '20');
+  await p.calculate();
+  const { drain_length_m, trap_air_pressure, trap_static_pressure_pa } = p.calls[0].inputs;
+  assert.deepEqual([drain_length_m, trap_air_pressure, trap_static_pressure_pa], [20, 'negative', 500]);
+  assert.deepEqual(shownFirst(p).slice(0, 5), ['Drain size=21.5 mm overflow', 'Drain capacity=0.034 l/s', 'Fall along the drain=200 mm', 'Water trap depth=133 mm', 'Water seal=38 mm']);
+  for (const [value, reason] of [['101', 'Enter 100 or less.'], ['0', 'Enter 0.1 or more.'], ['', 'Enter a value. This page starts with 10 m.']]) {
+    p.type('[name="drain_length_m"]', value);
+    await p.calculate();
+    assert.equal(errorBeside(p, '[name="drain_length_m"]'), reason);
+    p.noAnswer();
+  }
+  assert.equal(p.calls.length, 1);
+});
+
 test('Heating Zone says when a room type is not a stored one', async () => {
   const p = await publishedPage('calc-zone');
   choose(p, '[name="calculation_mode"]', 'ventilation');
