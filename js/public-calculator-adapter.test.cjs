@@ -264,6 +264,22 @@ test('Cable Sizing leads with the size and voltage drop, and shows what was not 
   assert.doesNotMatch(p.$('.public-calculator__result').textContent, /_internal/);
 });
 
+test('Heat Pump sends the running hours, refuses more than a day and leads with energy and cost', async () => {
+  const p = await publishedPage('calc-heatpump');
+  answerWith(p, { required_duty_kw: 66, winter_estimate: { electricity_consumed_kwh: 14129, winter_running_cost_gbp: 3956.18 } });
+  p.type('[name="timeclock_hours_per_day"]', '8');
+  await p.calculate();
+  assert.equal(p.calls[0].inputs.timeclock_hours_per_day, 8);
+  assert.deepEqual(shownFirst(p).slice(0, 3), ['Required heat pump duty=66 kW', 'Winter electricity use=14129 kWh', 'Winter running cost (£)=3956.18']);
+  for (const [value, reason] of [['25', 'Enter 24 or less.'], ['0', 'Enter 1 or more.'], ['', 'Enter a value. This page starts with 16 h.']]) {
+    p.type('[name="timeclock_hours_per_day"]', value);
+    await p.calculate();
+    assert.equal(errorBeside(p, '[name="timeclock_hours_per_day"]'), reason);
+    p.noAnswer();
+  }
+  assert.equal(p.calls.length, 1);
+});
+
 test('a measured decimal is accepted, a part of a room is not', async () => {
   const p = await publishedPage('calc-heat-loss');
   p.type('[name="glazing_area_m2"]', '4.32');
