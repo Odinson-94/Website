@@ -14,7 +14,8 @@
         {"path": "result.device.rating_A", "label": "Device rating", "unit": "A"},
         {"path": "result.load.Ib_amps", "label": "Design current", "unit": "A"},
         {"path": "result.cable.Iz_tabulated_A", "label": "Cable current-carrying capacity (tabulated)", "unit": "A"},
-        {"path": "result.volt_drop.assessment.Vd_percent", "label": "Voltage drop", "unit": "%"}
+        {"path": "result.volt_drop.assessment.Vd_percent", "label": "Voltage drop", "unit": "%"},
+        {"path": "result.breaking_capacity.pass", "label": "Breaking capacity check", "words": {"true": "Pass", "false": "Fail"}}
       ],
       "warningPaths": ["result.verification_issues"],
       "slug": "cable-sizing-calculator",
@@ -105,13 +106,28 @@
           "step": 0.01
         },
         {
+          "path": "length_unit",
+          "label": "Route length in",
+          "hint": "Feet are converted to metres, to the nearest millimetre.",
+          "type": "select",
+          "submit": false,
+          "default": "m",
+          "options": [
+            { "value": "m", "label": "Metres (m)" },
+            { "value": "ft", "label": "Feet (ft)" }
+          ]
+        },
+        {
           "path": "length_m",
           "label": "Route length",
           "required": true,
           "type": "number",
           "unit": "m",
+          "unitFrom": "length_unit",
+          "units": { "ft": { "unit": "ft", "toBase": 0.3048, "min": 0.33, "max": 3280.84 } },
           "default": 10,
           "min": 0.1,
+          "max": 1000,
           "step": 0.1
         },
         {
@@ -123,6 +139,37 @@
           "default": 0.35,
           "min": 0,
           "step": 0.01
+        },
+        {
+          "path": "overrides.prospective_fault_kA",
+          "label": "Prospective fault current",
+          "hint": "The highest fault current where the protective device is fitted, measured or given by the network operator. Enter the device breaking capacity too: the check compares the two.",
+          "whenBlank": "the breaking capacity of the device is not checked",
+          "type": "number",
+          "unit": "kA",
+          "min": 0.01,
+          "max": 200,
+          "step": 0.1,
+          "requiredWith": "overrides.device_declared_breaking_capacity_kA"
+        },
+        {
+          "path": "overrides.device_declared_breaking_capacity_kA",
+          "label": "Device breaking capacity",
+          "hint": "From the device's label or data sheet: Icn for an MCB or RCBO, Icu for an MCCB. Checked only at 230 V single-phase or 400 V three-phase.",
+          "whenBlank": "the breaking capacity of the device is not checked",
+          "type": "number",
+          "unit": "kA",
+          "min": 1,
+          "max": 200,
+          "step": 0.5,
+          "requiredWith": "overrides.prospective_fault_kA",
+          "onlyWith": {
+            "anyOf": [
+              { "voltage_v": 230, "phases": 1 },
+              { "voltage_v": 400, "phases": 3 }
+            ],
+            "reason": "is only allowed at 230 V single-phase or 400 V three-phase. At any other supply, leave both fault boxes blank."
+          }
         },
         {
           "path": "overrides.ambient_c",
@@ -2345,6 +2392,12 @@
       "summary": "Run an explicit room heat-loss, ventilation or small-power calculation without selecting plant or equipment.",
       "modeField": "calculation_mode",
       "inputTransform": "zone-room-register",
+      "headline": [
+        {"each": "rooms", "path": "scaled_kw", "label": "Heat loss", "unit": "kW", "when": {"path": "heat_loss_unit", "value": "kW"}},
+        {"each": "rooms", "path": "scaled_w", "label": "Heat loss", "unit": "W", "when": {"path": "heat_loss_unit", "value": "W"}},
+        {"each": "rooms", "path": "flow_l_per_s", "label": "Airflow", "unit": "l/s", "when": {"path": "airflow_unit", "value": "l/s"}},
+        {"each": "rooms", "path": "flow_m3_per_h", "label": "Airflow", "unit": "m³/h", "when": {"path": "airflow_unit", "value": "m3/h"}}
+      ],
       "fields": [
         {
           "path": "calculation_mode",
@@ -2356,6 +2409,42 @@
             { "value": "heat_loss", "label": "Heat loss per room" },
             { "value": "ventilation", "label": "Ventilation per room" },
             { "value": "small_power", "label": "Small power per room" }
+          ]
+        },
+        {
+          "path": "room_size_unit",
+          "label": "Room sizes in",
+          "hint": "Feet are converted to metres, to three decimal places. U-values stay in W/m²K.",
+          "type": "select",
+          "submit": false,
+          "default": "metric",
+          "options": [
+            { "value": "metric", "label": "Square and cubic metres (m², m³)" },
+            { "value": "imperial", "label": "Square and cubic feet (ft², ft³)" }
+          ]
+        },
+        {
+          "path": "heat_loss_unit",
+          "label": "Show heat loss in",
+          "type": "select",
+          "submit": false,
+          "default": "kW",
+          "modes": ["heat_loss"],
+          "options": [
+            { "value": "kW", "label": "Kilowatts (kW)" },
+            { "value": "W", "label": "Watts (W)" }
+          ]
+        },
+        {
+          "path": "airflow_unit",
+          "label": "Show airflow in",
+          "type": "select",
+          "submit": false,
+          "default": "l/s",
+          "modes": ["ventilation"],
+          "options": [
+            { "value": "l/s", "label": "Litres a second (l/s)" },
+            { "value": "m3/h", "label": "Cubic metres an hour (m³/h)" }
           ]
         },
         {
@@ -2442,6 +2531,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2451,6 +2542,8 @@
               "label": "Room volume",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 0 } },
               "min": 0,
               "step": 0.1
             },
@@ -2519,6 +2612,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2528,6 +2623,8 @@
               "label": "Room volume",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 3.54 } },
               "required": true,
               "min": 0.1,
               "step": 0.1
@@ -2582,6 +2679,8 @@
                   "label": "Element area",
                   "type": "number",
                   "unit": "m²",
+                  "unitFrom": "room_size_unit",
+                  "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0 } },
                   "required": true,
                   "min": 0,
                   "step": 0.1
@@ -2659,6 +2758,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2669,6 +2770,8 @@
               "whenBlank": "area × 2.7 m ceiling height",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 0 } },
               "min": 0,
               "step": 0.1
             },
@@ -2808,6 +2911,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2861,6 +2966,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
