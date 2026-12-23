@@ -2494,6 +2494,15 @@
     },
     {
       "id": "calc-zone",
+      "headline": [
+        {"path": "zone_totals.room_count", "label": "Rooms in the zone"},
+        {"path": "zone_totals.floor_area_m2", "label": "Zone floor area", "unit": "m²"},
+        {"path": "zone_totals.scaled_kw", "label": "Zone heat loss", "unit": "kW"},
+        {"path": "zone_totals.volume_m3", "label": "Zone air volume", "unit": "m³"},
+        {"path": "zone_totals.flow_l_per_s", "label": "Zone ventilation flow", "unit": "l/s"},
+        {"path": "zone_totals.connected_w", "label": "Zone small power, connected", "unit": "W"},
+        {"path": "zone_totals.diversified_w", "label": "Zone small power, diversified", "unit": "W"}
+      ],
       "slug": "heating-zone-calculator",
       "title": "Heating Zone Calculator",
       "standard": "Canonical Adelphos room-level zone calculation methods",
