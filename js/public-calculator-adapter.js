@@ -192,6 +192,7 @@
     } else {
       control = element("input");
       control.type = field.type === "number" ? "number" : (field.type === "date" ? "date" : "text");
+      if (control.type === "text") control.maxLength = field.maxLength ?? 100; // the server's own limit
       if (startValue !== undefined) control.value = String(startValue);
       ["min", "max", "step"].forEach((name) => {
         if (field[name] !== undefined) control.setAttribute(name, String(field[name]));
