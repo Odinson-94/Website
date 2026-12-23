@@ -622,6 +622,13 @@
           .filter(({ field, control }) => !control.disabled && field.label && error.message.startsWith(`${field.label} `))
           .sort((a, b) => b.field.label.length - a.field.label.length)[0];
         if (named) markRefused(named.wrapper, named.control, error.message);
+        if (error.reason === "inputs_refused") {
+          const place = named || controls.find(({ control, wrapper }) => !control.disabled && !wrapper.hidden);
+          const go = element("button", "signup-btn secondary", named ? `Change ${named.field.label.toLowerCase()}` : "Open the inputs");
+          go.type = "button";
+          go.addEventListener("click", () => place.control.focus());
+          status.append(element("br"), go);
+        }
       } finally {
         calculateButton.disabled = false;
       }

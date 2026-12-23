@@ -97,6 +97,16 @@ test('an answer that arrives after an edit is not shown', async () => {
   assert.equal(p.$('.public-calculator__actions .primary').disabled, false);
 });
 
+test('a refused calculation has a button that opens the box it names', async () => {
+  const p = await page();
+  p.setAnswer(async () => ({ status: 400, body: { ok: false, detail: 'Flow is 10, but the pipe allows 5.', reason: 'inputs_refused' } }));
+  await p.calculate();
+  p.noAnswer();
+  p.$('.public-calculator__status button').click();
+  assert.equal(p.window.document.activeElement.name, 'flow');
+  assert.match(p.$('[name="flow"]').parentElement.querySelector('.public-calculator__error').textContent, /the pipe allows 5/);
+});
+
 test("the service's own refusal clears the answer and marks the box it names", async () => {
   const p = await page();
   await p.calculate();
@@ -332,5 +342,6 @@ test('one device figure on its own asks for the others it depends on', async () 
 test('a refusal gives the calculator\'s own reason in the words on the page', () => {
   const heatLoss = { fields: [{ path: 'internal_temp_c', label: 'Room temperature' }, { path: 'external_temp_c', label: 'Outside temperature' }] };
   assert.equal(refusalReason(heatLoss, { ok: false, errors: ['internal_temp_c must exceed external_temp_c'] }), 'Room temperature must exceed Outside temperature.');
+  assert.equal(refusalReason(heatLoss, { ok: false, error: 'ValueError', message: 'internal_temp_c is 5' }), 'Room temperature is 5.');
   assert.equal(refusalReason(heatLoss, { ok: false }), 'The canonical calculator rejected these inputs.');
 });

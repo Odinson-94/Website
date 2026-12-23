@@ -210,7 +210,9 @@ function resolveCanonicalTool(calculator, inputs) {
 
 // The service's own reason, with each input called what its box is called.
 function refusalReason(calculator, result) {
-  const reason = [].concat(result.errors || result.error || result.message || [])[0];
+  // Some tools put the name of the fault in `error` and say what is wrong in `message`.
+  const reason = [].concat(result.errors || [], result.error || [], result.message || [])
+    .find((text) => typeof text === 'string' && text && !/^\w*(?:Error|Exception)$/.test(text));
   if (typeof reason !== 'string' || !reason || reason.length > 300 || PRIVATE_RESULT_TEXT.test(reason)) {
     return 'The canonical calculator rejected these inputs.';
   }
