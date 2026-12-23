@@ -1785,9 +1785,36 @@
       "slug": "heat-pump-calculator",
       "title": "Heat Pump Calculator",
       "canonicalTool": "calc_heat_pump_size",
+      "alsoRun": {
+        "when": { "path": "results", "value": "duty_and_winter" },
+        "tool": "calc_heat_pump_winter_cost",
+        "as": "winter",
+        "inputs": ["design_heat_loss_kw", "design_external_temp_c", "internal_temp_c", "average_winter_external_temp_c", "timeclock_hours_per_day", "days_per_week", "winter_weeks", "dhw_daily_kwh", "scop", "dhw_scop", "electricity_tariff_gbp_per_kwh"],
+        "unavailable": "Winter energy and cost are not available yet, so nothing was calculated. Choose \"Duty only\" to get the heat pump duty."
+      },
+      "headline": [
+        {"path": "required_duty_kw", "label": "Required duty", "unit": "kW"},
+        {"path": "winter.average_heating_load_kw", "label": "Average winter heating load", "unit": "kW"},
+        {"path": "winter.heating_demand_kwh", "label": "Winter heating demand", "unit": "kWh"},
+        {"path": "winter.dhw_demand_kwh", "label": "Winter hot-water demand", "unit": "kWh"},
+        {"path": "winter.electricity_consumed_kwh", "label": "Winter electricity used", "unit": "kWh"},
+        {"path": "winter.winter_running_cost_gbp", "label": "Winter running cost (£)"},
+        {"path": "winter.cost_per_week_gbp", "label": "Running cost a week (£)"}
+      ],
       "standard": "Manufacturer-neutral duty estimate",
-      "summary": "Estimate design duty without recommending a manufacturer or product.",
+      "summary": "Estimate design duty, and winter energy and cost if chosen, without recommending a manufacturer or product.",
       "fields": [
+        {
+          "path": "results",
+          "label": "Results",
+          "type": "select",
+          "submit": false,
+          "default": "duty",
+          "options": [
+            { "value": "duty", "label": "Duty only" },
+            { "value": "duty_and_winter", "label": "Duty, winter energy and cost" }
+          ]
+        },
         {
           "path": "design_heat_loss_kw",
           "label": "Design heat loss",
@@ -1820,6 +1847,7 @@
         {
           "path": "flow_temp_c",
           "label": "Design flow temperature",
+          "hint": "Stated with the result. It does not change the duty, energy or cost.",
           "type": "number",
           "unit": "°C",
           "required": true,
@@ -1834,6 +1862,113 @@
           "required": true,
           "default": -5,
           "step": 0.1
+        },
+        {
+          "path": "internal_temp_c",
+          "label": "Indoor temperature",
+          "type": "number",
+          "unit": "°C",
+          "required": true,
+          "default": 21,
+          "min": 5,
+          "max": 35,
+          "step": 0.5,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "average_winter_external_temp_c",
+          "label": "Average winter outdoor temperature",
+          "hint": "From the external design temperature up to just below the indoor temperature.",
+          "between": {"from": "design_external_temp_c", "below": "internal_temp_c"},
+          "type": "number",
+          "unit": "°C",
+          "required": true,
+          "default": 6,
+          "min": -30,
+          "max": 30,
+          "step": 0.5,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "timeclock_hours_per_day",
+          "label": "Heating hours a day",
+          "hint": "How long the timeclock has the heating on. 06:00 to 22:00 is 16 hours.",
+          "type": "number",
+          "unit": "hours",
+          "required": true,
+          "default": 16,
+          "min": 0.5,
+          "max": 24,
+          "step": 0.5,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "days_per_week",
+          "label": "Heating days a week",
+          "type": "number",
+          "unit": "days",
+          "required": true,
+          "default": 7,
+          "min": 1,
+          "max": 7,
+          "step": 1,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "winter_weeks",
+          "label": "Weeks of winter heating",
+          "type": "number",
+          "unit": "weeks",
+          "required": true,
+          "default": 20,
+          "min": 1,
+          "max": 52,
+          "step": 1,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "dhw_daily_kwh",
+          "label": "Hot water used each day",
+          "hint": "Energy a day, not the kW allowance above, counted seven days a week. Enter 0 if the heat pump heats no hot water.",
+          "type": "number",
+          "unit": "kWh",
+          "required": true,
+          "min": 0,
+          "step": 0.1,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "scop",
+          "label": "Heating SCOP",
+          "hint": "Seasonal efficiency at your flow temperature, from the product's MCS or manufacturer data.",
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "dhw_scop",
+          "label": "Hot-water SCOP",
+          "whenBlank": "the heating SCOP is used for hot water too",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
+        },
+        {
+          "path": "electricity_tariff_gbp_per_kwh",
+          "label": "Electricity price",
+          "hint": "From the client's current tariff.",
+          "type": "number",
+          "unit": "£/kWh",
+          "required": true,
+          "min": 0.001,
+          "max": 10,
+          "step": 0.01,
+          "dependsOn": { "path": "results", "values": ["duty_and_winter"] }
         }
       ]
     },

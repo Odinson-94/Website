@@ -131,6 +131,105 @@ test('Heat Loss asks for a blank outside temperature', async () => {
   assert.equal(errorBeside(p, '[name="external_temp_c"]'), 'Enter a value. This page starts with -5 °C.');
 });
 
+const publicHandler = require('../api/_public-calculator-handler.js');
+const HP = publicHandler._test.calculators.get('calc-heatpump');
+const WINTER_FIGURES = { scop: '4', dhw_scop: '2.5', electricity_tariff_gbp_per_kwh: '0.3', dhw_daily_kwh: '20', timeclock_hours_per_day: '10', days_per_week: '5' };
+const heatPumpPage = async (figures) => {
+  const p = await publishedPage('calc-heatpump');
+  if (figures) choose(p, '[name="results"]', 'duty_and_winter');
+  Object.entries(figures || {}).forEach(([name, value]) => choose(p, `[name="${name}"]`, value));
+  return p;
+};
+
+async function askService(inputs, invokePublicTool) {
+  const before = { ...process.env };
+  Object.assign(process.env, { ADELPHOS_PUBLIC_TOOL_API_KEY: 'test', ADELPHOS_CALCULATOR_TOKEN_SECRET: 't'.repeat(32), ADELPHOS_CALCULATOR_RUNTIME_GUARD_MODE: 'memory' });
+  try {
+    const response = { setHeader() {}, end(body) { this.body = JSON.parse(body); } };
+    await publicHandler._test.createHandler({ invokePublicTool })({ method: 'POST', url: '/api/public-calculators/calc-heatpump/calculate', headers: {}, body: { inputs } }, response);
+    const token = response.body.report?.calculationToken;
+    return { status: response.statusCode, ...response.body, exported: token && publicHandler._test.verify(token, 't'.repeat(32)).exportInputs };
+  } finally { process.env = before; }
+}
+const engine = (calls, results) => async (tool, inputs) => {
+  calls.push([tool, inputs]);
+  if (results[tool] instanceof Error) throw results[tool];
+  return { ok: true, ...results[tool], export_request: { tool_name: 'calc_export_pdf', inputs: { calculator_id: tool, inputs, result: results[tool] } } };
+};
+const DUTY = { required_duty_kw: 66 };
+const WINTER = { electricity_consumed_kwh: 7370, winter_running_cost_gbp: 2211 };
+const SIZE_INPUTS = { design_heat_loss_kw: 50, dhw_allowance_kw: 10, design_margin: 1.1, flow_temp_c: 45, design_external_temp_c: -5 };
+
+test('Heat Pump still asks for the duty alone, with the same figures as before', async () => {
+  const p = await heatPumpPage();
+  await p.calculate();
+  const calls = [];
+  const answer = await askService(p.calls[0].inputs, engine(calls, { calc_heat_pump_size: DUTY }));
+  assert.deepEqual(calls, [['calc_heat_pump_size', SIZE_INPUTS]]);
+  assert.deepEqual(answer.calculation.result, { ok: true, ...DUTY });
+  assert.equal((await askService(SIZE_INPUTS, engine([], { calc_heat_pump_size: DUTY }))).status, 200);
+});
+
+test('Heat Pump gives duty, winter energy and cost from one run, each from its own published calculation', async () => {
+  const p = await heatPumpPage(WINTER_FIGURES);
+  await p.calculate();
+  assert.equal(p.calls.length, 1, p.status());
+  const calls = [];
+  const answer = await askService(p.calls[0].inputs, engine(calls, { calc_heat_pump_size: DUTY, calc_heat_pump_winter_cost: WINTER }));
+  const winterInputs = { design_heat_loss_kw: 50, design_external_temp_c: -5, internal_temp_c: 21, average_winter_external_temp_c: 6, timeclock_hours_per_day: 10, days_per_week: 5, winter_weeks: 20, dhw_daily_kwh: 20, scop: 4, dhw_scop: 2.5, electricity_tariff_gbp_per_kwh: 0.3 };
+  assert.deepEqual(calls, [['calc_heat_pump_size', SIZE_INPUTS], ['calc_heat_pump_winter_cost', winterInputs]]);
+  assert.deepEqual(answer.calculation.result, { ok: true, ...DUTY, winter: WINTER });
+  assert.deepEqual(answer.exported, { calculator_id: 'calc_heat_pump_size', inputs: { ...SIZE_INPUTS, ...winterInputs }, result: { ...DUTY, winter: WINTER } });
+
+  p.setAnswer(async () => ({ status: 200, body: { ok: true, calculation: answer.calculation, report: {} } }));
+  await p.calculate();
+  assert.deepEqual(Array.from(p.window.document.querySelectorAll('.public-calculator__headline > *'), (node) => node.textContent),
+    ['Required duty', '66 kW', 'Winter electricity used', '7370 kWh', 'Winter running cost (£)', '2211']);
+});
+
+test('Heat Pump says so, and shows no half answer, while the winter calculation is not published', async () => {
+  const p = await heatPumpPage(WINTER_FIGURES);
+  await p.calculate();
+  const refused = Object.assign(new Error('The canonical calculator service failed (403).'), { upstreamStatus: 403 });
+  const answer = await askService(p.calls[0].inputs, engine([], { calc_heat_pump_size: DUTY, calc_heat_pump_winter_cost: refused }));
+  assert.deepEqual([answer.status, answer.ok, answer.calculation], [503, false, undefined]);
+  p.setAnswer(async () => ({ status: answer.status, body: answer }));
+  await p.calculate();
+  p.noAnswer();
+  assert.match(p.status(), /Winter energy and cost are not available yet, so nothing was calculated\. Choose "Duty only"/);
+});
+
+test('Heat Pump takes the hours at each end, names a figure outside them, and drops the earlier answer', async () => {
+  const hours = '[name="timeclock_hours_per_day"]';
+  for (const [value, reason] of [['0.5'], ['24'], ['0', 'Enter 0.5 or more.'], ['24.5', 'Enter 24 or less.'], ['', 'Enter a value. This page starts with 16 hours.']]) {
+    const p = await heatPumpPage(WINTER_FIGURES);
+    await p.calculate();
+    choose(p, hours, value);
+    p.noAnswer();
+    await p.calculate();
+    assert.equal(errorBeside(p, hours), reason);
+    assert.equal(p.calls.length, reason ? 1 : 2);
+    if (reason) p.noAnswer();
+  }
+});
+
+test('Heat Pump never assumes an efficiency, a price or the hot water, and refuses an average outside its temperatures', async () => {
+  const p = await heatPumpPage({});
+  await p.calculate();
+  assert.equal(p.calls.length, 0);
+  assert.deepEqual(['scop', 'electricity_tariff_gbp_per_kwh', 'dhw_daily_kwh'].map((name) => errorBeside(p, `[name="${name}"]`)), Array(3).fill('Enter a value.'));
+
+  for (const average of ['21', '-6']) {
+    const other = await heatPumpPage({ ...WINTER_FIGURES, average_winter_external_temp_c: average });
+    await other.calculate();
+    const calls = [];
+    const answer = await askService(other.calls[0].inputs, engine(calls, {}));
+    assert.deepEqual([answer.status, calls.length], [400, 0]);
+    assert.equal(answer.detail, 'Average winter outdoor temperature is only allowed from the External design temperature up to just below the Indoor temperature.');
+  }
+  assert.ok(HP.alsoRun.inputs.every((path) => HP.fields.some((field) => field.path === path)));
+});
+
 test('Room Loads leaves the equipment unit to the room type until a figure is typed', async () => {
   const p = await publishedPage('calc-vrv');
   await p.calculate();

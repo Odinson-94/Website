@@ -338,7 +338,11 @@ async function callTool(tool, inputs, apiKey, baseUrl) {
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body || !body.result) throw new Error(`The canonical calculator service failed (${response.status}).`);
+  if (!response.ok || !body || !body.result) {
+    const error = new Error(`The canonical calculator service failed (${response.status}).`);
+    error.upstreamStatus = response.status;
+    throw error;
+  }
   return body.result;
 }
 
@@ -346,12 +350,52 @@ async function invokePublicTool(tool, inputs, settings) {
   return callTool(tool, inputs, settings.apiKey, settings.baseUrl);
 }
 
+// A figure that has to sit between two others is refused by name, before the service sees it.
+function validateBetween(calculator, inputs) {
+  const labelOf = (path) => calculator.fields.find((field) => field.path === path).label;
+  for (const { path, between } of calculator.fields.filter((field) => field.between)) {
+    const value = getPath(inputs, path);
+    if (isMissing(value)) continue;
+    if (value < getPath(inputs, between.from) || value >= getPath(inputs, between.below)) {
+      throw new Error(`${labelOf(path)} is only allowed from the ${labelOf(between.from)} up to just below the ${labelOf(between.below)}.`);
+    }
+  }
+}
+
+// Some answers come from two published calculations in one run: both answer, or neither is shown.
+async function runTools(calculator, tool, inputs, toolInputs, settings) {
+  const also = calculator.alsoRun;
+  if (!also || getPath(inputs, also.when.path) !== also.when.value) return settings.invokePublicTool(tool, toolInputs, settings);
+  const onlyAlso = calculator.fields.filter((field) => field.dependsOn?.path === also.when.path).map((field) => field.path);
+  const mainInputs = Object.fromEntries(Object.entries(toolInputs).filter(([path]) => !onlyAlso.includes(path)));
+  const alsoInputs = Object.fromEntries(Object.entries(toolInputs).filter(([path]) => also.inputs.includes(path)));
+  const [main, second] = await Promise.all([
+    settings.invokePublicTool(tool, mainInputs, settings),
+    settings.invokePublicTool(also.tool, alsoInputs, settings).catch((error) => {
+      if (error.upstreamStatus === 403) throw new CalculatorHttpError(503, also.unavailable);
+      throw error;
+    }),
+  ]);
+  if (main.ok !== true || second.ok !== true) throw new Error('The canonical calculator rejected these inputs.');
+  const { ok, export_request: ownReport, ...added } = second;
+  const report = main.export_request;
+  return {
+    ...main,
+    [also.as]: added,
+    export_request: report?.inputs && {
+      ...report,
+      inputs: { ...report.inputs, inputs: { ...report.inputs.inputs, ...alsoInputs }, result: { ...report.inputs.result, [also.as]: added } },
+    },
+  };
+}
+
 async function calculate(response, calculator, body, settings) {
   validateBody(body, 'calculate');
   validateInputs(calculator, body.inputs);
+  validateBetween(calculator, body.inputs);
   const canonicalTool = resolveCanonicalTool(calculator, body.inputs);
   const toolInputs = canonicalInputs(calculator, body.inputs);
-  const result = await settings.invokePublicTool(canonicalTool, toolInputs, settings);
+  const result = await runTools(calculator, canonicalTool, body.inputs, toolInputs, settings);
   if (result.ok !== true) throw new Error('The canonical calculator rejected these inputs.');
   const exportRequest = result.export_request;
   if (!exportRequest || exportRequest.tool_name !== 'calc_export_pdf' || !exportRequest.inputs) {
