@@ -6,6 +6,17 @@
   "calculators": [
     {
       "id": "calc-cable",
+      "headline": [
+        {"path": "result.cable.specification", "label": "Cable"},
+        {"path": "result.cable.size_selected_mm2", "label": "Cable size", "unit": "mm²"},
+        {"path": "result.cpc.size_used_mm2", "label": "CPC size", "unit": "mm²"},
+        {"path": "result.device.type", "label": "Protective device"},
+        {"path": "result.device.rating_A", "label": "Device rating", "unit": "A"},
+        {"path": "result.load.Ib_amps", "label": "Design current", "unit": "A"},
+        {"path": "result.cable.Iz_tabulated_A", "label": "Cable current-carrying capacity (tabulated)", "unit": "A"},
+        {"path": "result.volt_drop.assessment.Vd_percent", "label": "Voltage drop", "unit": "%"}
+      ],
+      "warningPaths": ["result.verification_issues"],
       "slug": "cable-sizing-calculator",
       "title": "Cable Sizing Calculator",
       "canonicalTool": "cable_size_circuit_typical",
@@ -65,6 +76,7 @@
         {
           "path": "voltage_v",
           "label": "Supply voltage",
+          "required": true,
           "type": "number",
           "unit": "V",
           "default": 230,
@@ -85,6 +97,7 @@
         {
           "path": "power_factor",
           "label": "Power factor",
+          "required": true,
           "type": "number",
           "default": 0.95,
           "min": 0.1,
@@ -94,6 +107,7 @@
         {
           "path": "length_m",
           "label": "Route length",
+          "required": true,
           "type": "number",
           "unit": "m",
           "default": 10,
@@ -103,6 +117,7 @@
         {
           "path": "ze_ohms",
           "label": "External loop impedance Ze",
+          "required": true,
           "type": "number",
           "unit": "Ω",
           "default": 0.35,
@@ -112,6 +127,7 @@
         {
           "path": "overrides.ambient_c",
           "label": "Ambient temperature",
+          "required": true,
           "type": "number",
           "unit": "°C",
           "default": 30,
@@ -120,6 +136,7 @@
         {
           "path": "overrides.grouping_circuits",
           "label": "Grouped circuits",
+          "required": true,
           "type": "number",
           "valueType": "integer",
           "default": 1,
@@ -282,6 +299,9 @@
             {
               "path": "temp_c",
               "label": "Fluid temperature",
+              "required": true,
+              "min": 0.1,
+              "max": 90,
               "type": "number",
               "unit": "°C",
               "step": 0.1
@@ -298,6 +318,7 @@
             {
               "path": "bends",
               "label": "Bends",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -306,6 +327,7 @@
             {
               "path": "zeta_bend",
               "label": "Bend loss coefficient",
+              "requiredWith": "bends",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -313,6 +335,7 @@
             {
               "path": "branch_tees",
               "label": "Branch tees",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -321,6 +344,7 @@
             {
               "path": "zeta_branch",
               "label": "Branch tee coefficient",
+              "requiredWith": "branch_tees",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -328,6 +352,7 @@
             {
               "path": "thru_tees",
               "label": "Through tees",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -336,6 +361,7 @@
             {
               "path": "zeta_thru",
               "label": "Through tee coefficient",
+              "requiredWith": "thru_tees",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -343,6 +369,7 @@
             {
               "path": "other_zeta",
               "label": "Other loss coefficient total",
+              "whenBlank": "0",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -352,11 +379,11 @@
         {
           "path": "rho_override",
           "label": "Fluid density override",
+          "whenBlank": "the density of water at each section's temperature",
           "type": "number",
           "unit": "kg/m³",
           "min": 1,
-          "step": 1,
-          "hint": "Leave blank to use the canonical temperature-based value."
+          "step": 1
         }
       ]
     },
@@ -454,6 +481,7 @@
             {
               "path": "length_m",
               "label": "Section length",
+              "required": true,
               "type": "number",
               "unit": "m",
               "min": 0,
@@ -462,6 +490,7 @@
             {
               "path": "bends",
               "label": "Bends",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -470,6 +499,7 @@
             {
               "path": "k_bend",
               "label": "Bend coefficient",
+              "requiredWith": "bends",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -477,6 +507,7 @@
             {
               "path": "thru_tees",
               "label": "Through tees",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -485,6 +516,7 @@
             {
               "path": "k_tee",
               "label": "Through tee coefficient",
+              "requiredWith": "thru_tees",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -492,6 +524,7 @@
             {
               "path": "branch_tees",
               "label": "Branch tees",
+              "whenBlank": "none",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -500,6 +533,7 @@
             {
               "path": "k_branch",
               "label": "Branch tee coefficient",
+              "requiredWith": "branch_tees",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -507,6 +541,7 @@
             {
               "path": "other_k",
               "label": "Other loss coefficient total",
+              "whenBlank": "0",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -516,6 +551,8 @@
         {
           "path": "constants.circ_wall_mm",
           "label": "Circular duct wall thickness",
+          "required": true,
+          "default": 1,
           "type": "number",
           "unit": "mm",
           "min": 0,
@@ -524,6 +561,8 @@
         {
           "path": "constants.rect_wall_mm",
           "label": "Rectangular duct wall thickness",
+          "required": true,
+          "default": 3,
           "type": "number",
           "unit": "mm",
           "min": 0,
@@ -532,6 +571,8 @@
         {
           "path": "constants.air_rho_kg_m3",
           "label": "Air density",
+          "required": true,
+          "default": 1.19,
           "type": "number",
           "unit": "kg/m³",
           "min": 0.1,
@@ -540,14 +581,18 @@
         {
           "path": "constants.air_mu_pa_s",
           "label": "Dynamic viscosity",
+          "required": true,
+          "default": 1.788e-05,
           "type": "number",
           "unit": "Pa·s",
           "min": 0.000001,
-          "step": 0.000001
+          "step": "any"
         },
         {
           "path": "constants.roughness_mm",
           "label": "Duct roughness",
+          "required": true,
+          "default": 0.15,
           "type": "number",
           "unit": "mm",
           "min": 0,
@@ -556,6 +601,8 @@
         {
           "path": "constants.velocity_correction",
           "label": "Velocity correction factor",
+          "required": true,
+          "default": 1,
           "type": "number",
           "min": 0.01,
           "step": 0.01
@@ -564,6 +611,9 @@
     },
     {
       "id": "calc-heat-loss",
+      "headline": [
+        {"path": "total_heat_loss_kw", "label": "Total heat loss", "unit": "kW"}
+      ],
       "slug": "heat-loss-calculator",
       "title": "Heat Loss Calculator",
       "canonicalTool": "calc_heat_loss_compute",
@@ -620,6 +670,7 @@
             {
               "path": "ext_wall_length_m",
               "label": "External wall length",
+              "whenBlank": "0 m, a room with no outside wall",
               "type": "number",
               "unit": "m",
               "min": 0,
@@ -628,6 +679,7 @@
             {
               "path": "glazing_area_m2",
               "label": "Glazing area",
+              "whenBlank": "0 m², no glazing",
               "type": "number",
               "unit": "m²",
               "min": 0,
@@ -636,6 +688,7 @@
             {
               "path": "ach",
               "label": "Air changes",
+              "required": true,
               "type": "number",
               "unit": "ACH",
               "min": 0,
@@ -666,6 +719,7 @@
         {
           "path": "construction_year",
           "label": "Construction year",
+          "required": true,
           "type": "number",
           "valueType": "integer",
           "default": 1965,
@@ -676,6 +730,7 @@
         {
           "path": "external_temp_c",
           "label": "External design temperature",
+          "required": true,
           "type": "number",
           "unit": "°C",
           "default": -5,
@@ -685,6 +740,7 @@
         {
           "path": "internal_temp_c",
           "label": "Internal design temperature",
+          "required": true,
           "type": "number",
           "unit": "°C",
           "default": 21,
@@ -694,6 +750,7 @@
         {
           "path": "wall_height_m",
           "label": "Wall height",
+          "required": true,
           "type": "number",
           "unit": "m",
           "default": 3,
@@ -704,6 +761,7 @@
         {
           "path": "warm_up_pct",
           "label": "Warm-up allowance",
+          "required": true,
           "type": "number",
           "unit": "%",
           "default": 20,
@@ -714,6 +772,7 @@
         {
           "path": "u_overrides.wall",
           "label": "Wall U-value override",
+          "whenBlank": "the figure for the construction year",
           "type": "number",
           "unit": "W/m²K",
           "min": 0,
@@ -723,6 +782,7 @@
         {
           "path": "u_overrides.floor",
           "label": "Floor U-value override",
+          "whenBlank": "the figure for the construction year",
           "type": "number",
           "unit": "W/m²K",
           "min": 0,
@@ -732,6 +792,7 @@
         {
           "path": "u_overrides.roof",
           "label": "Roof U-value override",
+          "whenBlank": "the figure for the construction year",
           "type": "number",
           "unit": "W/m²K",
           "min": 0,
@@ -741,6 +802,7 @@
         {
           "path": "u_overrides.glazing",
           "label": "Glazing U-value override",
+          "whenBlank": "the figure for the construction year",
           "type": "number",
           "unit": "W/m²K",
           "min": 0,
@@ -789,6 +851,7 @@
         {
           "path": "air_changes_per_hour",
           "label": "Air changes",
+          "required": true,
           "type": "number",
           "unit": "ACH",
           "default": 1,
@@ -799,6 +862,7 @@
         {
           "path": "emitter_r",
           "label": "Emitter radiant fraction",
+          "required": true,
           "type": "number",
           "default": 0.3,
           "min": 0,
@@ -808,6 +872,7 @@
         {
           "path": "design_factor",
           "label": "Design factor",
+          "required": true,
           "type": "number",
           "default": 1.2,
           "min": 1,
@@ -931,6 +996,7 @@
         {
           "path": "motor_efficiency_pct",
           "label": "Motor efficiency",
+          "required": true,
           "type": "number",
           "unit": "%",
           "default": 90,
@@ -941,6 +1007,7 @@
         {
           "path": "fluid_density_kg_m3",
           "label": "Fluid density",
+          "required": true,
           "type": "number",
           "unit": "kg/m³",
           "default": 1000,
@@ -1254,6 +1321,7 @@
             {
               "path": "volume_m3",
               "label": "Room volume",
+              "whenBlank": "area × height",
               "type": "number",
               "unit": "m³",
               "min": 0.1,
@@ -1427,6 +1495,7 @@
         {
           "path": "units_served",
           "label": "Units served",
+          "required": true,
           "type": "number",
           "valueType": "integer",
           "default": 2,
@@ -1456,6 +1525,7 @@
         {
           "path": "ks_mm",
           "label": "Pipe roughness",
+          "required": true,
           "type": "number",
           "unit": "mm",
           "default": 0.0015,
@@ -1561,6 +1631,7 @@
         {
           "path": "panel_efficiency",
           "label": "Explicit panel efficiency override",
+          "whenBlank": "the efficiency of the panel tier chosen",
           "type": "number",
           "unit": "fraction",
           "min": 0.01,
@@ -1571,6 +1642,7 @@
         {
           "path": "roof_coverage_factor",
           "label": "Roof coverage factor",
+          "required": true,
           "type": "number",
           "default": 0.85,
           "min": 0.01,
@@ -1639,15 +1711,17 @@
           "required": true,
           "default": "none_or_very_little",
           "options": [
-            { "value": "none_or_very_little", "label": "None or very little" },
-            { "value": "modest", "label": "Modest" },
-            { "value": "significant", "label": "Significant" },
-            { "value": "heavy", "label": "Heavy" }
+            { "value": "none_or_very_little", "label": "None or very little (under 10% of sky blocked)" },
+            { "value": "modest", "label": "Modest (10% to 25%)" },
+            { "value": "significant", "label": "Significant (over 25%, up to 60%)" },
+            { "value": "heavy", "label": "Heavy (over 60%, up to 80%)" },
+            { "value": "severe", "label": "Severe (over 80%)" }
           ]
         },
         {
           "path": "specific_yield_kwh_per_kwp",
           "label": "Specific yield override",
+          "whenBlank": "the yearly yield for the region chosen",
           "type": "number",
           "unit": "kWh/kWp",
           "min": 1,
@@ -1657,6 +1731,7 @@
         {
           "path": "annual_demand_kwh",
           "label": "Annual electricity demand",
+          "required": true,
           "type": "number",
           "unit": "kWh",
           "default": 4500,
@@ -1666,6 +1741,7 @@
         {
           "path": "self_consumption_fraction",
           "label": "Self-consumption fraction",
+          "required": true,
           "type": "number",
           "default": 0.4,
           "min": 0,
@@ -1675,6 +1751,7 @@
         {
           "path": "import_tariff_gbp_per_kwh",
           "label": "Import tariff",
+          "required": true,
           "type": "number",
           "unit": "£/kWh",
           "default": 0.28,
@@ -1684,6 +1761,7 @@
         {
           "path": "export_tariff_gbp_per_kwh",
           "label": "Export tariff",
+          "required": true,
           "type": "number",
           "unit": "£/kWh",
           "default": 0.05,
@@ -1693,6 +1771,7 @@
         {
           "path": "grid_co2_kg_per_kwh",
           "label": "Grid carbon factor",
+          "required": true,
           "type": "number",
           "unit": "kg CO₂/kWh",
           "default": 0.136,
@@ -1722,6 +1801,7 @@
         {
           "path": "dhw_allowance_kw",
           "label": "Hot-water allowance",
+          "required": true,
           "type": "number",
           "unit": "kW",
           "default": 10,
@@ -1876,6 +1956,7 @@
             {
               "path": "height_m",
               "label": "Room height",
+              "required": true,
               "type": "number",
               "unit": "m",
               "min": 0.1,
@@ -1884,6 +1965,7 @@
             {
               "path": "supply_air_lps",
               "label": "Supply air",
+              "whenBlank": "0 L/s, no supply air",
               "type": "number",
               "unit": "L/s",
               "min": 0,
@@ -1892,6 +1974,7 @@
             {
               "path": "infiltration_ach",
               "label": "Infiltration",
+              "required": true,
               "type": "number",
               "unit": "ACH",
               "min": 0,
@@ -1900,6 +1983,7 @@
             {
               "path": "small_power_cooling_kw",
               "label": "Small-power cooling gain",
+              "whenBlank": "0 kW",
               "type": "number",
               "unit": "kW",
               "min": 0,
@@ -1908,6 +1992,7 @@
             {
               "path": "small_power_heating_kw",
               "label": "Small-power heating gain",
+              "whenBlank": "0 kW",
               "type": "number",
               "unit": "kW",
               "min": 0,
@@ -1916,6 +2001,7 @@
             {
               "path": "cooling_setpoint_c",
               "label": "Cooling setpoint override",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "unit": "°C",
               "step": 0.1
@@ -1923,6 +2009,7 @@
             {
               "path": "cooling_rh",
               "label": "Cooling RH override",
+              "whenBlank": "0.4 (40%)",
               "type": "number",
               "min": 0,
               "max": 1,
@@ -1931,6 +2018,7 @@
             {
               "path": "heating_setpoint_c",
               "label": "Heating setpoint override",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "unit": "°C",
               "step": 0.1
@@ -1938,6 +2026,7 @@
             {
               "path": "occupants",
               "label": "Occupants override",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "valueType": "integer",
               "min": 0,
@@ -1946,6 +2035,7 @@
             {
               "path": "occupant_sensible_w",
               "label": "Sensible gain per person",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "unit": "W/person",
               "min": 0,
@@ -1954,6 +2044,7 @@
             {
               "path": "occupant_latent_w",
               "label": "Latent gain per person",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "unit": "W/person",
               "min": 0,
@@ -1962,6 +2053,7 @@
             {
               "path": "lighting_w_m2",
               "label": "Lighting gain override",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "unit": "W/m²",
               "min": 0,
@@ -1970,6 +2062,7 @@
             {
               "path": "lighting_diversity",
               "label": "Lighting diversity",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "min": 0,
               "max": 1,
@@ -1978,6 +2071,8 @@
             {
               "path": "equipment_value",
               "label": "Equipment gain override",
+              "requiredWith": "equipment_unit",
+              "whenBlank": "the figure stored for the room type",
               "type": "number",
               "min": 0,
               "step": 0.1
@@ -1985,6 +2080,8 @@
             {
               "path": "equipment_unit",
               "label": "Equipment unit",
+              "requiredWith": "equipment_value",
+              "whenBlank": "the unit stored for the room type",
               "type": "select",
               "options": [
                 { "value": "kW", "label": "kW" },
@@ -1994,6 +2091,7 @@
             {
               "path": "criticality",
               "label": "Criticality",
+              "whenBlank": "as stored for the room type",
               "type": "select",
               "options": [
                 { "value": "Critical", "label": "Critical" },
@@ -2004,56 +2102,72 @@
         },
         {
           "path": "external_design.critical.summer_db_c",
-          "label": "Critical summer dry-bulb override",
+          "label": "Critical summer dry-bulb",
+          "required": true,
+          "default": 42,
           "type": "number",
           "unit": "°C",
           "step": 0.1
         },
         {
           "path": "external_design.critical.summer_enthalpy_kj_kg",
-          "label": "Critical summer enthalpy override",
+          "label": "Critical summer enthalpy",
+          "required": true,
+          "default": 74.66,
           "type": "number",
           "unit": "kJ/kg",
-          "step": 0.1
+          "step": 0.01
         },
         {
           "path": "external_design.critical.winter_db_c",
-          "label": "Critical winter dry-bulb override",
+          "label": "Critical winter dry-bulb",
+          "required": true,
+          "default": -0.1,
           "type": "number",
           "unit": "°C",
           "step": 0.1
         },
         {
           "path": "external_design.non_critical.summer_db_c",
-          "label": "Non-critical summer dry-bulb override",
+          "label": "Non-critical summer dry-bulb",
+          "required": true,
+          "default": 33.7,
           "type": "number",
           "unit": "°C",
           "step": 0.1
         },
         {
           "path": "external_design.non_critical.summer_enthalpy_kj_kg",
-          "label": "Non-critical summer enthalpy override",
+          "label": "Non-critical summer enthalpy",
+          "required": true,
+          "default": 57.86,
           "type": "number",
           "unit": "kJ/kg",
-          "step": 0.1
+          "step": 0.01
         },
         {
           "path": "external_design.non_critical.winter_db_c",
-          "label": "Non-critical winter dry-bulb override",
+          "label": "Non-critical winter dry-bulb",
+          "required": true,
+          "default": 4.7,
           "type": "number",
           "unit": "°C",
           "step": 0.1
         },
         {
           "path": "ahu_supply.summer_db_c",
-          "label": "AHU summer supply dry-bulb override",
+          "label": "AHU summer supply dry-bulb",
+          "required": true,
+          "default": 13,
           "type": "number",
           "unit": "°C",
           "step": 0.1
         },
         {
           "path": "ahu_supply.summer_rh",
-          "label": "AHU summer supply RH override",
+          "label": "AHU summer supply RH",
+          "required": true,
+          "default": 0.95,
           "type": "number",
           "min": 0,
           "max": 1,
@@ -2061,7 +2175,9 @@
         },
         {
           "path": "ahu_supply.winter_db_c",
-          "label": "AHU winter supply dry-bulb override",
+          "label": "AHU winter supply dry-bulb",
+          "required": true,
+          "default": 21,
           "type": "number",
           "unit": "°C",
           "step": 0.1
@@ -2169,6 +2285,11 @@
     },
     {
       "id": "calc-sap",
+      "headline": [
+        {"path": "rating", "label": "SAP rating"},
+        {"path": "band", "label": "Band"},
+        {"path": "ei", "label": "Environmental impact rating"}
+      ],
       "slug": "sap-calculator",
       "title": "SAP Calculator",
       "canonicalTool": "calc_sap",
@@ -2206,6 +2327,7 @@
         {
           "path": "ndigits",
           "label": "Decimal places",
+          "required": true,
           "type": "number",
           "valueType": "integer",
           "default": 6,
@@ -2239,6 +2361,7 @@
         {
           "path": "heat_loss_method",
           "label": "Heat-loss method",
+          "hint": "Area allowance uses 50 W/m² for commercial rooms, 55 for dwellings, 65 for schools and 70 for healthcare. Detailed uses 21 °C inside and 1 air change an hour in every room.",
           "type": "select",
           "required": true,
           "submit": false,
@@ -2252,6 +2375,7 @@
         {
           "path": "method",
           "label": "Area-allowance method",
+          "assumes": "Each room uses the usual watts per square metre for its category, not its own walls and windows",
           "type": "select",
           "hidden": true,
           "required": true,
@@ -2266,6 +2390,7 @@
         {
           "path": "method",
           "label": "Fabric method",
+          "assumes": "Every room is 21 °C inside with 1 air change an hour",
           "type": "select",
           "hidden": true,
           "required": true,
@@ -2468,13 +2593,17 @@
         {
           "path": "external_conditions.region",
           "label": "UK design-temperature region",
-          "type": "text",
+          "required": true,
+          "default": "london",
+          "options": [{"value": "london", "label": "London (-4 °C)"}, {"value": "cardiff", "label": "Cardiff (-4 °C)"}, {"value": "belfast", "label": "Belfast (-4 °C)"}, {"value": "glasgow", "label": "Glasgow (-6 °C)"}],
+          "type": "select",
           "modes": ["heat_loss"],
           "dependsOn": { "path": "heat_loss_method", "values": ["fabric"] }
         },
         {
           "path": "external_conditions.winter_external_c",
           "label": "Winter external temperature override",
+          "whenBlank": "the temperature of the region chosen",
           "type": "number",
           "unit": "°C",
           "modes": ["heat_loss"],
@@ -2483,6 +2612,7 @@
         {
           "path": "safety_factor",
           "label": "Heat-loss safety factor",
+          "required": true,
           "type": "number",
           "default": 0.1,
           "min": 0,
@@ -2536,6 +2666,7 @@
             {
               "path": "volume_m3",
               "label": "Room volume",
+              "whenBlank": "area × 2.7 m ceiling height",
               "type": "number",
               "unit": "m³",
               "min": 0,
@@ -2552,7 +2683,7 @@
                 { "value": "school", "label": "School" }
               ]
             },
-            { "path": "room_type", "label": "Room type", "type": "text" },
+            {"path": "room_type", "label": "Room type", "type": "text", "required": true, "dependsOn": {"path": "category", "values": ["commercial"]}, "hint": "Stored types, in air changes an hour: office 2, meeting 2.5, wc 6, kitchenette 3.", "known": ["office", "meeting", "wc", "kitchenette"], "otherwise": "not a stored type, so 2 air changes an hour unless an override below names it"}, {"path": "room_type", "label": "Room type", "type": "text", "required": true, "dependsOn": {"path": "category", "values": ["dwelling"]}, "hint": "Stored types, in air changes an hour: living_room 1, kitchen 2, bathroom 3, bedroom 1.", "known": ["living_room", "kitchen", "bathroom", "bedroom"], "otherwise": "not a stored type, so 2 air changes an hour unless an override below names it"}, {"path": "room_type", "label": "Room type", "type": "text", "required": true, "dependsOn": {"path": "category", "values": ["healthcare"]}, "hint": "Stored types, in air changes an hour: general_ward 6, operating 25, consult 4.", "known": ["general_ward", "operating", "consult"], "otherwise": "not a stored type, so 2 air changes an hour unless an override below names it"}, {"path": "room_type", "label": "Room type", "type": "text", "required": true, "dependsOn": {"path": "category", "values": ["school"]}, "hint": "Stored types, in air changes an hour: classroom 3, laboratory 6, corridor 2, office 2.", "known": ["classroom", "laboratory", "corridor", "office"], "otherwise": "not a stored type, so 2 air changes an hour unless an override below names it"},
             {
               "path": "occupancy",
               "label": "Occupancy",
@@ -2600,6 +2731,7 @@
         {
           "path": "small_power_method",
           "label": "Small-power method",
+          "hint": "Area allowance uses 10 W/m², with 65% of it in use at once.",
           "type": "select",
           "required": true,
           "submit": false,
@@ -2613,6 +2745,7 @@
         {
           "path": "method",
           "label": "Area-allowance method",
+          "assumes": "Every room uses 10 W/m², with 65% of it in use at once",
           "type": "select",
           "hidden": true,
           "required": true,
@@ -2745,6 +2878,7 @@
                 {
                   "path": "type",
                   "label": "Equipment type",
+                  "hint": "Stored types: desk, workstation, printer, monitor, coffee_machine, fridge, dishwasher.",
                   "type": "text",
                   "required": true
                 },
@@ -2761,6 +2895,7 @@
                 {
                   "path": "watts_each",
                   "label": "Watts each override",
+                  "whenBlank": "the stored figure for the type, or 100 W if the type isn't stored",
                   "type": "number",
                   "unit": "W",
                   "min": 0,
@@ -2769,6 +2904,7 @@
                 {
                   "path": "diversity",
                   "label": "Diversity",
+                  "whenBlank": "the stored figure for the type, or 1 if the type isn't stored",
                   "type": "number",
                   "min": 0,
                   "max": 1,

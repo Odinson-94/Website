@@ -50,13 +50,36 @@
     };
   }
 
+  const LINES_SHOWN = 80;
+  // The service's note about names it added itself, not about the visitor's inputs.
+  const SERVICE_KEYS = ["inline_tool_result", "export_request", "report", "ignored_inputs", "ignored_inputs_warning"];
+
+  function valueAt(source, path) {
+    return path.split(".").reduce((value, part) => value == null ? undefined : value[part], source);
+  }
+
+  function resultList(rows) {
+    const list = element("dl", "public-calculator__results");
+    rows.forEach(([label, value]) => {
+      list.append(element("dt", "", label || "Result"));
+      list.append(element("dd", "", value));
+    });
+    return list;
+  }
+
+  // Totals sit near the top of an answer; rows of detail and repeated inputs sit deeper.
+  function mainFiguresFirst(rows) {
+    const rank = ([label, , depth]) => (/^request /.test(label) ? 100 : 0) + depth;
+    return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row);
+  }
+
   function flatten(value, prefix, rows, depth) {
     if (depth > 5) {
-      rows.push([prefix, "Nested result"]);
+      rows.push([prefix, "Nested result", depth]);
       return;
     }
     if (value === null || value === undefined) {
-      rows.push([prefix, "—"]);
+      rows.push([prefix, "—", depth]);
       return;
     }
     if (Array.isArray(value)) {
@@ -65,16 +88,42 @@
     }
     if (typeof value === "object") {
       Object.entries(value).forEach(([key, item]) => {
-        if (["inline_tool_result", "export_request", "report"].includes(key)) return;
+        if (SERVICE_KEYS.includes(key)) return;
         const label = `${prefix} ${key.replaceAll("_", " ")}`.trim();
         flatten(item, label, rows, depth + 1);
       });
       return;
     }
-    rows.push([prefix, typeof value === "boolean" ? (value ? "Yes" : "No") : String(value)]);
+    rows.push([prefix, typeof value === "boolean" ? (value ? "Yes" : "No") : String(value), depth]);
   }
 
-  function renderResults(container, calculation) {
+  // What a box left blank, or a name the service doesn't store, means for the answer.
+  function assumptionFor(field, control) {
+    if (control.disabled) return "";
+    const value = control.value.trim();
+    if (field.assumes) return field.assumes;
+    if (value === "" && field.whenBlank) return `${field.label}: ${field.whenBlank}`;
+    if (value !== "" && field.known && !field.known.includes(control.value.toLowerCase())) return `${field.label} "${value}": ${field.otherwise}`;
+    return "";
+  }
+
+  // A blank figure or choice nobody has described is still named, never passed over.
+  function isUndescribedBlank(field, control) {
+    return !control.disabled && !field.hidden && !field.whenBlank && control.value === "" && ["number", "select"].includes(field.type);
+  }
+
+  function renderAssumptions(container, { stated, blank }) {
+    const lines = blank.length ? [...stated, `Left blank, so not given to the calculation: ${blank.join(", ")}`] : stated;
+    if (!lines.length) return;
+    const block = element("div", "public-calculator__warnings public-calculator__assumptions");
+    block.append(element("strong", "", "Assumed in this answer"));
+    const list = element("ul");
+    lines.forEach((line) => list.append(element("li", "", line)));
+    block.append(list);
+    container.append(block);
+  }
+
+  function renderResults(container, calculation, assumptions, calculator) {
     container.replaceChildren();
     const heading = element("div", "public-calculator__result-heading");
     heading.append(element("span", "public-calculator__eyebrow", "Protected Adelphos result"));
@@ -83,16 +132,29 @@
     heading.append(state);
     container.append(heading);
 
-    const rows = [];
-    flatten(calculation.values || calculation.result || calculation, "", rows, 0);
-    const list = element("dl", "public-calculator__results");
-    rows.slice(0, 80).forEach(([label, value]) => {
-      list.append(element("dt", "", label || "Result"));
-      list.append(element("dd", "", value));
-    });
-    container.append(list);
+    const values = calculation.values || calculation.result || calculation;
+    const headline = (calculator.headline || [])
+      .map(({ path, label, unit }) => [label, valueAt(values, path), unit])
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([label, value, unit]) => [label, `${typeof value === "number" ? Number(value.toFixed(3)) : value}${unit ? ` ${unit}` : ""}`]);
+    if (headline.length) {
+      const list = resultList(headline);
+      list.classList.add("public-calculator__headline");
+      container.append(list);
+    }
 
-    const warnings = calculation.warnings || [];
+    let rows = [];
+    flatten(values, "", rows, 0);
+    if (rows.length > LINES_SHOWN) rows = mainFiguresFirst(rows);
+    container.append(resultList(rows.slice(0, LINES_SHOWN)));
+    if (rows.length > LINES_SHOWN) {
+      const rest = element("details", "public-calculator__more");
+      rest.append(element("summary", "", `Show the other ${rows.length - LINES_SHOWN} lines`), resultList(rows.slice(LINES_SHOWN)));
+      container.append(rest);
+    }
+    renderAssumptions(container, assumptions);
+
+    const warnings = [...(calculation.warnings || []), ...(calculator.warningPaths || []).flatMap((path) => valueAt(values, path) || [])];
     if (warnings.length) {
       const warningBlock = element("div", "public-calculator__warnings");
       warningBlock.append(element("strong", "", "Warnings and review points"));
@@ -103,7 +165,7 @@
     }
   }
 
-  function fieldControl(field) {
+  function fieldControl(field, startValue = field.default) {
     const wrapper = element("label", "public-calculator__field");
     wrapper.hidden = Boolean(field.hidden);
     const label = element("span", "public-calculator__label", field.label);
@@ -113,35 +175,43 @@
     let control;
     if (field.type === "select" || field.type === "empty-array") {
       control = element("select");
-      if (field.placeholder) {
-        const placeholder = element("option", "", field.placeholder);
+      const blankText = field.placeholder || field.whenBlank;
+      if (blankText) {
+        const placeholder = element("option", "", blankText);
         placeholder.value = "";
         placeholder.disabled = Boolean(field.required);
-        placeholder.selected = field.default === undefined;
+        placeholder.selected = startValue === undefined;
         control.append(placeholder);
       }
       (field.options || []).forEach((option) => {
         const node = element("option", "", option.label);
         node.value = String(option.value);
-        node.selected = String(option.value) === String(field.default);
+        node.selected = String(option.value) === String(startValue);
         control.append(node);
       });
     } else {
       control = element("input");
       control.type = field.type === "number" ? "number" : (field.type === "date" ? "date" : "text");
-      if (field.default !== undefined) control.value = String(field.default);
+      if (startValue !== undefined) control.value = String(startValue);
       ["min", "max", "step"].forEach((name) => {
         if (field[name] !== undefined) control.setAttribute(name, String(field[name]));
       });
     }
     control.name = field.path;
     control.required = Boolean(field.required);
+    if (field.valueType === "integer") control.dataset.whole = "true";
+    if (field.type === "number" && field.default !== undefined) control.dataset.startsAt = `${field.default}${field.unit ? ` ${field.unit}` : ""}`;
     control.autocomplete = "off";
     wrapper.append(control);
     if (field.hint) wrapper.append(element("small", "public-calculator__hint", field.hint));
+    if (field.whenBlank && field.type !== "select") wrapper.append(element("small", "public-calculator__hint", `If left blank: ${field.whenBlank}.`));
     return {
       wrapper,
       control,
+      assumptions: () => ({
+        stated: [assumptionFor(field, control)].filter(Boolean),
+        blank: isUndescribedBlank(field, control) ? [field.label] : []
+      }),
       read: () => typedValue(field, control),
       setDisabled: (disabled) => { control.disabled = disabled; }
     };
@@ -174,16 +244,21 @@
       row.append(rowHeader);
       const itemGrid = element("div", "public-calculator__repeater-grid");
       const itemControls = (field.itemFields || []).map((itemField) => {
-        const initialField = initial && Object.hasOwn(initial, itemField.path)
-          ? { ...itemField, default: initial[itemField.path] }
-          : itemField;
-        const built = initialField.type === "repeater" ? repeaterControl(initialField) : fieldControl(initialField);
+        const startValue = initial && Object.hasOwn(initial, itemField.path) ? initial[itemField.path] : itemField.default;
+        const built = itemField.type === "repeater"
+          ? repeaterControl({ ...itemField, default: startValue })
+          : fieldControl(itemField, startValue);
         itemGrid.append(built.wrapper);
         return { field: itemField, ...built };
       });
       const updateItemConditions = () => {
         const values = new Map(itemControls.map(({ field: itemField, control }) => [itemField.path, control.value]));
-        itemControls.forEach(({ field: itemField, wrapper: itemWrapper, setDisabled }) => {
+        itemControls.forEach(({ field: itemField, control, wrapper: itemWrapper, setDisabled }) => {
+          // A count needs its coefficient, and a figure needs its unit.
+          if (itemField.requiredWith) {
+            const partner = values.get(itemField.requiredWith);
+            control.required = partner !== "" && Number(partner) !== 0;
+          }
           if (!itemField.dependsOn) return;
           const active = (itemField.dependsOn.values || []).map(String).includes(String(values.get(itemField.dependsOn.path)));
           itemWrapper.hidden = !active;
@@ -193,7 +268,7 @@
       itemControls.forEach(({ control }) => control.addEventListener("change", updateItemConditions));
       updateItemConditions();
       row.append(itemGrid);
-      const record = { row, rowTitle, itemControls, removeButton };
+      const record = { row, rowTitle, itemControls, removeButton, updateItemConditions };
       rowControls.push(record);
       rowsContainer.append(row);
       removeButton.addEventListener("click", () => {
@@ -220,6 +295,19 @@
     return {
       wrapper,
       control: wrapper,
+      updateConditions: () => rowControls.forEach(({ updateItemConditions, itemControls }) => {
+        updateItemConditions();
+        itemControls.forEach(({ updateConditions }) => updateConditions?.());
+      }),
+      assumptions: () => {
+        const all = { stated: [], blank: [] };
+        if (wrapper.disabled) return all;
+        rowControls.forEach(({ rowTitle, itemControls }) => itemControls.forEach(({ assumptions }) => {
+          const row = assumptions();
+          Object.keys(all).forEach((kind) => all[kind].push(...row[kind].map((line) => `${rowTitle.textContent}, ${line}`)));
+        }));
+        return all;
+      },
       read: () => {
         if (!rowControls.length && !field.required) return undefined;
         return rowControls.map(({ itemControls }) => {
@@ -257,6 +345,43 @@
 
   function showServiceError(status, error) {
     status.replaceChildren(document.createTextNode(`${error.message} This calculator never falls back to browser arithmetic.`));
+  }
+
+  // The words shown beside a box whose value the browser refuses.
+  function refusalReason(control) {
+    const { validity } = control;
+    if (validity.badInput) return "Enter a number.";
+    if (validity.valueMissing) {
+      if (control.tagName === "SELECT") return "Choose an option.";
+      return control.dataset.startsAt ? `Enter a value. This page starts with ${control.dataset.startsAt}.` : "Enter a value.";
+    }
+    if (validity.rangeUnderflow) return `Enter ${control.min} or more.`;
+    if (validity.rangeOverflow) return `Enter ${control.max} or less.`;
+    if (validity.stepMismatch) return "Enter a whole number.";
+    return control.validationMessage || "This value can't be used.";
+  }
+
+  // The arrows move in steps, but a measured figure may fall between them.
+  function isRefused({ validity, dataset }) {
+    if (!validity.stepMismatch || dataset.whole) return !validity.valid;
+    return validity.badInput || validity.valueMissing || validity.rangeUnderflow || validity.rangeOverflow || validity.customError;
+  }
+
+  let refusalCount = 0;
+  function markRefused(wrapper, control, reason) {
+    const note = element("small", "public-calculator__error", reason);
+    note.id = `public-calculator-error-${refusalCount += 1}`;
+    wrapper.append(note);
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", note.id);
+  }
+
+  function clearRefused(scope) {
+    scope.querySelectorAll(".public-calculator__error").forEach((note) => note.remove());
+    [scope, ...scope.querySelectorAll("[aria-invalid]")].forEach((control) => {
+      control.removeAttribute("aria-invalid");
+      control.removeAttribute("aria-describedby");
+    });
   }
 
   function mount(root, config, calculator) {
@@ -331,13 +456,45 @@
     let calculationToken = "";
     let reportFilename = `${calculator.slug}-adelphos-report.pdf`;
 
+    // Every edit and every new calculation moves this on, so an answer to older inputs is never shown.
+    let inputsVersion = 0;
+
+    function clearAnswer(message) {
+      inputsVersion += 1;
+      calculationToken = "";
+      pdfButton.disabled = true;
+      result.hidden = true;
+      result.replaceChildren();
+      status.textContent = message;
+    }
+
+    function inputsChanged(event) {
+      const field = event.target.closest(".public-calculator__field, .public-calculator__repeater");
+      if (field) clearRefused(field);
+      if (!result.hidden || calculateButton.disabled) clearAnswer("An input has changed. Calculate again for a new answer.");
+    }
+    form.addEventListener("input", inputsChanged);
+    form.addEventListener("change", inputsChanged);
+    form.addEventListener("click", (event) => {
+      if (event.target.closest(".public-calculator__add, .public-calculator__remove")) inputsChanged(event);
+    });
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const invalid = form.querySelector(":invalid");
-      if (invalid) {
-        const section = invalid.closest("details");
-        if (section) section.open = true;
-        invalid.reportValidity();
+      clearRefused(form);
+      controls.forEach(({ updateConditions }) => updateConditions?.());
+      // A group of rows also counts as invalid, but only its boxes can say why.
+      const refused = Array.from(form.querySelectorAll("input:invalid, select:invalid")).filter(isRefused);
+      if (refused.length) {
+        clearAnswer(refused.length === 1
+          ? "No answer: one value was refused. Correct the marked box, then calculate again."
+          : `No answer: ${refused.length} values were refused. Correct the marked boxes, then calculate again.`);
+        refused.forEach((control) => {
+          const section = control.closest("details");
+          if (section) section.open = true;
+          markRefused(control.closest(".public-calculator__field"), control, refusalReason(control));
+        });
+        refused[0].focus();
         return;
       }
       const inputs = {};
@@ -347,11 +504,15 @@
         if (value !== undefined && value !== "") setPath(inputs, field.path, value);
       });
 
+      const assumptions = { stated: [], blank: [] };
+      controls.forEach((control) => {
+        const own = control.assumptions();
+        Object.keys(assumptions).forEach((kind) => assumptions[kind].push(...own[kind]));
+      });
+
       calculateButton.disabled = true;
-      pdfButton.disabled = true;
-      calculationToken = "";
-      status.textContent = "Calling the canonical Adelphos calculation service…";
-      result.hidden = true;
+      clearAnswer("Calling the canonical Adelphos calculation service…");
+      const askedVersion = inputsVersion;
       try {
         const response = await fetch(endpoint(api.calculateTemplate, calculator.id), {
           method: "POST",
@@ -360,10 +521,11 @@
           body: JSON.stringify({ inputs })
         });
         const body = await readJson(response);
+        if (askedVersion !== inputsVersion) return;
         if (!body || body.ok !== true || !body.calculation) {
           throw new Error("The calculation service did not return the required canonical result envelope.");
         }
-        renderResults(result, body.calculation);
+        renderResults(result, body.calculation, assumptions, calculator);
         result.hidden = false;
         calculationToken = String(body.report && body.report.calculationToken || "");
         reportFilename = String(body.report && body.report.filename || reportFilename);
@@ -372,7 +534,13 @@
           ? "Calculation complete. The PDF report is ready."
           : "Calculation complete. PDF download was not included in this response.";
       } catch (error) {
+        if (askedVersion !== inputsVersion) return;
         showServiceError(status, error);
+        // The service starts a refusal with the box's own label.
+        const named = controls
+          .filter(({ field, control }) => !control.disabled && field.label && error.message.startsWith(`${field.label} `))
+          .sort((a, b) => b.field.label.length - a.field.label.length)[0];
+        if (named) markRefused(named.wrapper, named.control, error.message);
       } finally {
         calculateButton.disabled = false;
       }

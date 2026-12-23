@@ -104,6 +104,7 @@
 }
 
 .public-calculator__field {
+  align-content: start;
   display: grid;
   gap: 6px;
 }
@@ -216,6 +217,17 @@
   outline: none;
 }
 
+.public-calculator input[aria-invalid="true"],
+.public-calculator select[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+
+.public-calculator__error {
+  color: #b3261e;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .public-calculator__actions {
   display: flex;
   flex-wrap: wrap;
@@ -304,6 +316,26 @@
 
 .public-calculator__results dd {
   font-size: 13px;
+}
+
+.public-calculator__headline {
+  margin-bottom: 16px;
+}
+
+.public-calculator__headline dd {
+  font-weight: 600;
+}
+
+.public-calculator__more {
+  margin-top: 12px;
+}
+
+.public-calculator__more summary {
+  color: var(--calc-brand);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 0;
 }
 
 .public-calculator__warnings,
