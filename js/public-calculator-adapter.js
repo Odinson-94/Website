@@ -179,7 +179,8 @@
     const wrapper = element("label", "public-calculator__field");
     wrapper.hidden = Boolean(field.hidden);
     const label = element("span", "public-calculator__label", field.label);
-    if (field.unit) label.append(element("small", "", field.unit));
+    const unitShown = element("small", "", field.unit);
+    if (field.unit) label.append(unitShown);
     wrapper.append(label);
 
     let control;
@@ -203,9 +204,21 @@
       control = element("input");
       control.type = field.type === "number" ? "number" : (field.type === "date" ? "date" : "text");
       if (startValue !== undefined) control.value = String(startValue);
+      showLimits(field);
+    }
+
+    function showLimits(limits) {
       ["min", "max", "step"].forEach((name) => {
-        if (field[name] !== undefined) control.setAttribute(name, String(field[name]));
+        if (limits[name] !== undefined) control.setAttribute(name, String(limits[name]));
       });
+    }
+
+    // The figure typed is left alone: only its unit and limits follow the unit chosen.
+    function showUnit(values) {
+      if (!field.unitFrom) return;
+      const shown = { ...field, ...field.units[values.get(field.unitFrom)] };
+      unitShown.textContent = shown.unit;
+      showLimits(shown);
     }
     control.name = field.path;
     control.required = Boolean(field.required);
@@ -218,6 +231,7 @@
     return {
       wrapper,
       control,
+      showUnit,
       assumptions: () => ({
         stated: [assumptionFor(field, control)].filter(Boolean),
         blank: isUndescribedBlank(field, control) ? [field.label] : []
@@ -242,6 +256,7 @@
     const rowsContainer = element("div", "public-calculator__repeater-rows");
     wrapper.append(rowsContainer);
     const rowControls = [];
+    let unitValues = new Map();
     const minimum = Number.isInteger(field.minItems) ? field.minItems : 0;
     const maximum = Number.isInteger(field.maxItems) ? field.maxItems : 20;
 
@@ -278,6 +293,7 @@
           setDisabled(!active);
         });
       };
+      itemControls.forEach(({ showUnit }) => showUnit(unitValues));
       itemControls.forEach(({ control }) => control.addEventListener("change", updateItemConditions));
       updateItemConditions();
       row.append(itemGrid);
@@ -308,6 +324,10 @@
     return {
       wrapper,
       control: wrapper,
+      showUnit: (values) => {
+        unitValues = values;
+        rowControls.forEach(({ itemControls }) => itemControls.forEach(({ showUnit }) => showUnit(values)));
+      },
       updateConditions: () => rowControls.forEach(({ updateItemConditions, itemControls }) => {
         updateItemConditions();
         itemControls.forEach(({ updateConditions }) => updateConditions?.());
@@ -438,8 +458,9 @@
     function updateConditionalFields() {
       const selectedMode = modeControl ? modeControl.control.value : null;
       const controlValues = new Map(controls.map(({ field, control }) => [field.path, control.value]));
-      controls.forEach(({ field, control, wrapper, setDisabled }) => {
+      controls.forEach(({ field, control, wrapper, setDisabled, showUnit }) => {
         requireWithPartner(field, control, controlValues);
+        showUnit(controlValues);
         const modeActive = !Array.isArray(field.modes) || field.modes.includes(selectedMode);
         const dependencyActive = !field.dependsOn || (field.dependsOn.values || []).map(String).includes(String(controlValues.get(field.dependsOn.path)));
         const active = modeActive && dependencyActive;

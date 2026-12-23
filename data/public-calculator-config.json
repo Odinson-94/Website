@@ -106,13 +106,28 @@
           "step": 0.01
         },
         {
+          "path": "length_unit",
+          "label": "Route length in",
+          "hint": "Feet are converted to metres, to the nearest millimetre.",
+          "type": "select",
+          "submit": false,
+          "default": "m",
+          "options": [
+            { "value": "m", "label": "Metres (m)" },
+            { "value": "ft", "label": "Feet (ft)" }
+          ]
+        },
+        {
           "path": "length_m",
           "label": "Route length",
           "required": true,
           "type": "number",
           "unit": "m",
+          "unitFrom": "length_unit",
+          "units": { "ft": { "unit": "ft", "toBase": 0.3048, "min": 0.33, "max": 3280.84 } },
           "default": 10,
           "min": 0.1,
+          "max": 1000,
           "step": 0.1
         },
         {
@@ -2397,6 +2412,18 @@
           ]
         },
         {
+          "path": "room_size_unit",
+          "label": "Room sizes in",
+          "hint": "Feet are converted to metres, to three decimal places. U-values stay in W/m²K.",
+          "type": "select",
+          "submit": false,
+          "default": "metric",
+          "options": [
+            { "value": "metric", "label": "Square and cubic metres (m², m³)" },
+            { "value": "imperial", "label": "Square and cubic feet (ft², ft³)" }
+          ]
+        },
+        {
           "path": "heat_loss_unit",
           "label": "Show heat loss in",
           "type": "select",
@@ -2504,6 +2531,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2513,6 +2542,8 @@
               "label": "Room volume",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 0 } },
               "min": 0,
               "step": 0.1
             },
@@ -2581,6 +2612,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2590,6 +2623,8 @@
               "label": "Room volume",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 3.54 } },
               "required": true,
               "min": 0.1,
               "step": 0.1
@@ -2644,6 +2679,8 @@
                   "label": "Element area",
                   "type": "number",
                   "unit": "m²",
+                  "unitFrom": "room_size_unit",
+                  "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0 } },
                   "required": true,
                   "min": 0,
                   "step": 0.1
@@ -2721,6 +2758,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2731,6 +2770,8 @@
               "whenBlank": "area × 2.7 m ceiling height",
               "type": "number",
               "unit": "m³",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft³", "toBase": 0.028316846592, "min": 0 } },
               "min": 0,
               "step": 0.1
             },
@@ -2870,6 +2911,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01
@@ -2923,6 +2966,8 @@
               "label": "Room area",
               "type": "number",
               "unit": "m²",
+              "unitFrom": "room_size_unit",
+              "units": { "imperial": { "unit": "ft²", "toBase": 0.09290304, "min": 0.11 } },
               "required": true,
               "min": 0.01,
               "step": 0.01

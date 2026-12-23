@@ -115,7 +115,23 @@ function isMissing(value) {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
 }
 
-function validateScalarField(field, value, label) {
+// A figure typed in another unit is checked against that unit's own limits, then converted for the service.
+function chosenUnit(field, inputs) {
+  return field.unitFrom ? field.units[getPath(inputs, field.unitFrom)] : undefined;
+}
+
+function convertUnits(fields, item, inputs) {
+  for (const field of fields) {
+    const value = item && Object.hasOwn(item, field.path) ? item[field.path] : undefined;
+    if (field.type === 'repeater' && Array.isArray(value)) value.forEach((row) => convertUnits(field.itemFields || [], row, inputs));
+    const unit = chosenUnit(field, inputs);
+    // To the nearest thousandth, so 32.8084 ft gives the same answer as 10 m.
+    if (unit && typeof value === 'number') item[field.path] = Math.round(value * unit.toBase * 1000) / 1000;
+  }
+}
+
+function validateScalarField(baseField, value, label, inputs) {
+  const field = { ...baseField, ...chosenUnit(baseField, inputs) };
   if (field.required && isMissing(value)) throw new Error(`${label} is required.`);
   if (isMissing(value)) return;
   if (field.type === 'empty-array') {
@@ -138,7 +154,7 @@ function validateScalarField(field, value, label) {
   if (field.type === 'select' && !field.options.some((option) => option.value === value)) throw new Error(`${label} is not an allowed option.`);
 }
 
-function validateRepeaterField(field, value) {
+function validateRepeaterField(field, value, inputs) {
   if (field.required && isMissing(value)) throw new Error(`${field.label} is required.`);
   if (isMissing(value)) return;
   if (!Array.isArray(value)) throw new Error(`${field.label} must be a list.`);
@@ -154,8 +170,8 @@ function validateRepeaterField(field, value) {
     }
     itemFields.filter((itemField) => activeField(itemField, undefined, item)).forEach((itemField) => {
       const itemValue = getPath(item, itemField.path);
-      if (itemField.type === 'repeater') validateRepeaterField(itemField, itemValue);
-      else validateScalarField(itemField, itemValue, `${field.label} entry ${index + 1} ${itemField.label}`);
+      if (itemField.type === 'repeater') validateRepeaterField(itemField, itemValue, inputs);
+      else validateScalarField(itemField, itemValue, `${field.label} entry ${index + 1} ${itemField.label}`, inputs);
     });
   });
 }
@@ -202,8 +218,8 @@ function validateInputs(calculator, inputs) {
   }
   for (const field of fields.filter((item) => activeField(item, selectedMode, inputs))) {
     const value = getPath(inputs, field.path);
-    if (field.type === 'repeater') validateRepeaterField(field, value);
-    else validateScalarField(field, value, field.label);
+    if (field.type === 'repeater') validateRepeaterField(field, value, inputs);
+    else validateScalarField(field, value, field.label, inputs);
     validateFieldPartners(field, inputs, fields);
   }
 }
@@ -224,6 +240,8 @@ function resolveCanonicalTool(calculator, inputs) {
 
 function canonicalInputs(calculator, inputs) {
   const clean = structuredClone(inputs);
+  const selectedMode = calculator.modeField ? getPath(inputs, calculator.modeField) : undefined;
+  convertUnits(calculator.fields.filter((field) => activeField(field, selectedMode, inputs)), clean, inputs);
   for (const field of calculator.fields.filter((item) => item.submit === false)) deletePath(clean, field.path);
   if (calculator.id === 'calc-zone') {
     delete clean[calculator.modeField];

@@ -309,3 +309,73 @@ test('Zone shows each room in the unit chosen, and the unit never reaches the ca
 test('Zone still accepts a request made before the unit choice existed', () => {
   validateInputs(calculators.get('calc-zone'), { calculation_mode: 'ventilation', rooms: [{ room_ref: 'Z01', name: 'Open office', area_m2: 50 }] });
 });
+
+test('Cable takes the route length in feet, checks it in feet, and calculates the same 10 m', async () => {
+  const p = await publishedPage('calc-cable');
+  const box = '[name="length_m"]';
+  const shown = () => [p.$(box).parentElement.querySelector('.public-calculator__label small').textContent, p.$(box).min, p.$(box).max, p.$(box).value];
+  assert.deepEqual(shown(), ['m', '0.1', '1000', '10']);
+  await p.calculate();
+  const metres = sent(p, 'calc-cable');
+  choose(p, '[name="length_unit"]', 'ft');
+  p.noAnswer();
+  assert.deepEqual(shown(), ['ft', '0.33', '3280.84', '10']);
+  choose(p, box, '32.8084');
+  await p.calculate();
+  assert.equal(p.calls.at(-1).inputs.length_m, 32.8084);
+  assert.deepEqual(sent(p, 'calc-cable'), metres);
+  choose(p, box, '3281');
+  await p.calculate();
+  p.noAnswer();
+  assert.equal(errorBeside(p, box), 'Enter 3280.84 or less.');
+  choose(p, '[name="length_unit"]', 'm');
+  assert.deepEqual(shown(), ['m', '0.1', '1000', '3281']);
+});
+
+test('Zone takes every room size in feet, on added rooms and fabric too, and calculates the same rooms', async () => {
+  const visible = (p, name) => Array.from(p.window.document.querySelectorAll(`[name="${name}"]`)).filter((node) => !node.disabled && !node.closest('fieldset:disabled'));
+  const fill = (p, name, values) => visible(p, name).forEach((node, index) => { node.value = values[index]; node.dispatchEvent(new p.window.Event('change', { bubbles: true })); });
+  const run = async (size, areas, volumes) => {
+    const p = await publishedPage('calc-zone');
+    choose(p, '[name="calculation_mode"]', 'heat_loss');
+    choose(p, '[name="heat_loss_method"]', 'fabric');
+    choose(p, '[name="room_size_unit"]', size);
+    visible(p, 'room_ref')[0].closest('.public-calculator__repeater').querySelector(':scope > .public-calculator__add').click();
+    const units = visible(p, 'area_m2').map((node) => node.parentElement.querySelector('.public-calculator__label small').textContent);
+    assert.deepEqual([...new Set(units)], [size === 'metric' ? 'm²' : 'ft²']);
+    fill(p, 'room_ref', ['Z01', 'Z02']);
+    fill(p, 'name', ['Open office', 'External wall', 'Store', 'External wall']);
+    fill(p, 'u_value', ['0.35', '0.35']);
+    fill(p, 'category', ['commercial', 'commercial']);
+    fill(p, 'area_m2', areas);
+    fill(p, 'volume_m3', volumes);
+    fill(p, 'occupancy', ['10', '0']);
+    await p.calculate();
+    assert.equal(p.calls.length, 1, p.status());
+    return sent(p, 'calc-zone');
+  };
+  const metric = await run('metric', ['50', '30', '20', '12.5'], ['135', '54']);
+  assert.deepEqual(metric.rooms.map(({ area_m2, volume_m3 }) => [area_m2, volume_m3]), [[50, 135], [20, 54]]);
+  assert.equal('room_size_unit' in metric, false);
+  assert.deepEqual(await run('imperial', ['538.196', '322.917', '215.278', '134.549'], ['4767.48', '1906.99']), metric);
+});
+
+test('the service checks a figure against the limits of the unit it was typed in', () => {
+  const zone = calculators.get('calc-zone');
+  const room = (area_m2) => ({ calculation_mode: 'ventilation', room_size_unit: 'imperial', rooms: [{ room_ref: 'Z01', name: 'Cupboard', area_m2 }] });
+  validateInputs(zone, room(0.11));
+  assert.throws(() => validateInputs(zone, room(0.05)), /Room area is below its permitted minimum/);
+  assert.throws(() => validateInputs(zone, { ...room(5), room_size_unit: 'yards' }), /Room sizes in is not an allowed option/);
+});
+
+test('Cable refuses each end of its length range and a cleared box, and drops the earlier answer', async () => {
+  for (const [value, reason] of [['0', 'Enter 0.1 or more.'], ['1001', 'Enter 1000 or less.'], ['', 'Enter a value. This page starts with 10 m.']]) {
+    const p = await publishedPage('calc-cable');
+    await p.calculate();
+    choose(p, '[name="length_m"]', value);
+    p.noAnswer();
+    await p.calculate();
+    p.noAnswer();
+    assert.equal(errorBeside(p, '[name="length_m"]'), reason);
+  }
+});
