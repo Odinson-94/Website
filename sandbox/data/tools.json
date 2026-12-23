@@ -152,7 +152,7 @@
       {
         "name": "project_ref",
         "type": "string",
-        "description": "Project reference, e.g. 'G0053'",
+        "description": "Project reference, e.g. 'J0000'",
         "required": false
       },
       {
@@ -229,7 +229,7 @@
       {
         "name": "path",
         "type": "string",
-        "description": "Absolute Windows path, e.g. C:\\\\JPA Projects\\\\G0053 - Glanmire\\\\2.0 Issued\\\\",
+        "description": "Absolute Windows path, e.g. C:\\\\Projects\\\\J0000 Example House\\\\2.0 Issued\\\\",
         "required": false
       },
       {
@@ -296,7 +296,7 @@
       {
         "name": "project_ref",
         "type": "string",
-        "description": "Project reference, e.g. 'G0053'",
+        "description": "Project reference, e.g. 'J0000'",
         "required": false
       },
       {
@@ -3257,7 +3257,7 @@
   },
   {
     "name": "document_controller_build_date_matrix_drawing_issue_sheet_from_issued_folders",
-    "desc": "Builds a JPA-format date-matrix drawing issue sheet (.xlsx) from scanned issued folders. Rows = documents, columns = issue dates, cells = revision at that date.",
+    "desc": "Builds a date-matrix drawing issue sheet (.xlsx) from scanned issued folders. Rows = documents, columns = issue dates, cells = revision at that date.",
     "bridge": "",
     "category": "action",
     "always": false,

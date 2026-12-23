@@ -1842,7 +1842,7 @@
       "slug": "room-cooling-heating-load-calculator",
       "title": "Room Cooling and Heating Load Calculator",
       "canonicalTool": "calc_cooling_heating_load_compute",
-      "standard": "P20222 RDS internally dominated room-load method",
+      "standard": "Room data sheet method for internally dominated rooms",
       "summary": "Calculate a complete repeatable room cooling and heating load register from stored RDS types and declared project overrides, without selecting equipment.",
       "fields": [
         {

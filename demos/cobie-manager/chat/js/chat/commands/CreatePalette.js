@@ -135,7 +135,7 @@ export class CreatePalette {
         this._closeMenu();
         let ref = this._activeProject;
         if (!ref) {
-          const typed = (window.prompt('Project ref (e.g. G0053):') || '').trim();
+          const typed = (window.prompt('Project ref (e.g. J0000):') || '').trim();
           if (!typed) return;
           ref = typed.toUpperCase();
         }

@@ -73,7 +73,7 @@
     {
       id: 'ERR-007', elementId: '7890123', name: 'Sheet missing legend',
       type: ERROR_TYPES.DOCUMENTATION, status: 'new', solvedBy: null, qaBy: null, comments: 'E-100',
-      category: 'Sheets', family: 'A1 Titleblock', familyType: 'JPA Standard',
+      category: 'Sheets', family: 'A1 Titleblock', familyType: 'Office Standard',
       createdBy: 'K. Chen', createdDate: '2026-01-09', modifiedBy: 'K. Chen', modifiedDate: '2026-01-09',
       sourceFile: 'MEP_Central.rvt', level: '-',
       solutions: ['Add electrical legend', 'Link to master legend']

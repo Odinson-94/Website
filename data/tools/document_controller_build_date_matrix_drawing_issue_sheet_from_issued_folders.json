@@ -1,6 +1,6 @@
 {
   "name": "document_controller_build_date_matrix_drawing_issue_sheet_from_issued_folders",
-  "desc": "Builds a JPA-format date-matrix drawing issue sheet (.xlsx) from scanned issued folders. Rows = documents, columns = issue dates, cells = revision at that date.",
+  "desc": "Builds a date-matrix drawing issue sheet (.xlsx) from scanned issued folders. Rows = documents, columns = issue dates, cells = revision at that date.",
   "bridge": "",
   "category": "action",
   "always": false,
