@@ -2515,6 +2515,7 @@
           "label": "Expression",
           "type": "text",
           "required": true,
+          "maxLength": 500,
           "default": "sin(pi / 2) + log10(100)",
           "hint": "Use the functions and constants accepted by the canonical evaluator."
         },
