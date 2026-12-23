@@ -9,7 +9,7 @@
     {
       "name": "project_ref",
       "type": "string",
-      "description": "Project reference, e.g. 'G0053'",
+      "description": "Project reference, e.g. 'J0000'",
       "required": false
     },
     {

@@ -9,7 +9,7 @@
     {
       "name": "path",
       "type": "string",
-      "description": "Absolute Windows path, e.g. C:\\\\JPA Projects\\\\G0053 - Glanmire\\\\2.0 Issued\\\\",
+      "description": "Absolute Windows path, e.g. C:\\\\Projects\\\\J0000 Example House\\\\2.0 Issued\\\\",
       "required": false
     },
     {

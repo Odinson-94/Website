@@ -269,7 +269,7 @@
           { text: 'Checking Building Regulations Part F (Ventilation).', type: 'think' },
           { text: 'Checking Building Regulations Part B (Fire safety).', type: 'think' },
           { text: 'Checking CIBSE Guide B2 (Ventilation and ductwork).', type: 'think' },
-          { text: 'Loading company standard: JPA-STD-VENT-001.', type: 'think' },
+          { text: 'Loading company standard: STD-VENT-001.', type: 'think' },
           { text: 'Checking previous similar projects.', type: 'think' },
           { text: 'Client preference found: Circular plenum grilles exposed.', type: 'think' },
           { text: 'Reading project specification section 5.6...', type: 'think' },
