@@ -273,3 +273,23 @@ test('a measured decimal is accepted, a part of a room is not', async () => {
   await p.calculate();
   assert.equal(errorBeside(p, '[name="construction_year"]'), 'Enter a whole number.');
 });
+
+test('a text box stops at its limit, and the server refuses anything longer', async () => {
+  const text = [{ path: 'name', label: 'Room name', type: 'text' }, { path: 'notes', label: 'Notes', type: 'text', maxLength: 500 }];
+  const p = await page({ ...calculator, fields: [...calculator.fields, ...text] });
+  assert.equal(p.$('[name="name"]').maxLength, 100);
+  assert.equal(p.$('[name="notes"]').maxLength, 500);
+  assert.equal(p.$('[name="flow"]').hasAttribute('maxlength'), false);
+
+  const { validateInputs, calculators } = require('../api/_public-calculator-handler.js')._test;
+  const check = (field, length) => validateInputs({ fields: [field] }, { [field.path]: 'a'.repeat(length) });
+  check(text[0], 100); check(text[1], 500);
+  assert.throws(() => check(text[0], 101), /Room name is too long\. Use 100 characters or fewer\./);
+  assert.throws(() => check(text[1], 501), /Use 500 characters or fewer/);
+
+  const starts = (fields) => fields.forEach((field) => {
+    if (field.type === 'text' && field.default) assert.ok(field.default.length <= (field.maxLength ?? 100), field.label);
+    if (field.type === 'repeater') starts(field.itemFields || []);
+  });
+  for (const each of calculators.values()) starts(each.fields);
+});
