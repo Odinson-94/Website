@@ -359,6 +359,14 @@
   margin: 5px 0 0;
 }
 
+.public-calculator__warning {
+  margin-bottom: 14px;
+}
+
+.public-calculator__warning .public-calculator__grid {
+  margin: 8px 0;
+}
+
 .calculator-preview-contract {
   display: grid;
   gap: 8px;
