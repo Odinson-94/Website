@@ -376,6 +376,11 @@
     },
     {
       "id": "calc-pipe",
+      "headline": [
+        {"path": "pump_duty.flow_kg_s", "label": "Pump duty, flow", "unit": "kg/s"},
+        {"path": "pump_duty.pressure_loss_kpa", "label": "Pump duty, pressure loss", "unit": "kPa"},
+        {"path": "density_used", "label": "Water density used"}
+      ],
       "slug": "pipe-sizing-calculator",
       "title": "Pipe Sizing Calculator",
       "canonicalTool": "calc_pipe_sizing_compute",
@@ -1752,6 +1757,12 @@
     },
     {
       "id": "calc-phpp",
+      "headline": [
+        {"path": "specific_heat_demand_kwh_m2_yr", "label": "Heat demand", "unit": "kWh/m² a year"},
+        {"path": "passivhaus_limit", "label": "Passivhaus limit", "unit": "kWh/m² a year"},
+        {"path": "annual_heating_kwh", "label": "Annual heat with the windows", "unit": "kWh"},
+        {"path": "windows.net_heat_kwh", "label": "Heat lost by the windows, less the sun used", "unit": "kWh"}
+      ],
       "slug": "passivhaus-heat-demand-estimate",
       "title": "Passivhaus Heat Demand Estimate",
       "canonicalTool": "calc_phpp_estimate",
@@ -1760,7 +1771,8 @@
       "fields": [
         {
           "path": "annual_heating_kwh",
-          "label": "Annual space-heating demand",
+          "label": "Annual space heating, without the windows",
+          "hint": "If your figure already includes the windows, enter 0 as the window area.",
           "type": "number",
           "unit": "kWh/year",
           "required": true,
@@ -1777,6 +1789,87 @@
           "default": 120,
           "min": 0.1,
           "step": 0.1
+        },
+        {
+          "path": "window_area_m2",
+          "label": "Window area",
+          "type": "number",
+          "unit": "m²",
+          "required": true,
+          "default": 0,
+          "min": 0,
+          "max": 5000,
+          "step": 0.1,
+          "hint": "All the windows together. Change it to see what more or less glass does."
+        },
+        {
+          "path": "window_u_value",
+          "label": "Window U-value",
+          "type": "number",
+          "unit": "W/m²K",
+          "required": true,
+          "default": 0.8,
+          "min": 0.1,
+          "max": 7,
+          "step": 0.01,
+          "hint": "As fitted, frame included, from the window maker."
+        },
+        {
+          "path": "window_g_value",
+          "label": "Glass g-value",
+          "type": "number",
+          "required": true,
+          "default": 0.5,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "hint": "The share of the sun the glass lets in, from the glass maker."
+        },
+        {
+          "path": "window_sun_factor",
+          "label": "Sun left after frame, shade, dirt and angle",
+          "type": "number",
+          "required": true,
+          "default": 0.45,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "hint": "All four multiplied together. 1 is an unshaded pane with no frame."
+        },
+        {
+          "path": "sun_used_factor",
+          "label": "Share of that sun the building can use",
+          "type": "number",
+          "required": true,
+          "default": 0.9,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "hint": "Less in a building that is warm already."
+        },
+        {
+          "path": "heating_degree_hours_kkh",
+          "label": "Heating degree hours",
+          "type": "number",
+          "unit": "kKh/year",
+          "required": true,
+          "default": 75,
+          "min": 1,
+          "max": 200,
+          "step": 0.1,
+          "hint": "An example figure. Use the climate data for your site."
+        },
+        {
+          "path": "solar_radiation_kwh_m2",
+          "label": "Sun on the windows over the heating season",
+          "type": "number",
+          "unit": "kWh/m²",
+          "required": true,
+          "default": 250,
+          "min": 0,
+          "max": 2000,
+          "step": 1,
+          "hint": "An example figure. Use the climate data for your site and the way the windows face."
         }
       ]
     },
@@ -2652,18 +2745,23 @@
     {
       "id": "calc-zone",
       "headline": [
-        {"path": "zone_totals.room_count", "label": "Rooms in the zone"},
-        {"path": "zone_totals.floor_area_m2", "label": "Zone floor area", "unit": "m²"},
-        {"path": "zone_totals.scaled_kw", "label": "Zone heat loss", "unit": "kW"},
-        {"path": "zone_totals.volume_m3", "label": "Zone air volume", "unit": "m³"},
-        {"path": "zone_totals.flow_l_per_s", "label": "Zone ventilation flow", "unit": "l/s"},
-        {"path": "zone_totals.connected_w", "label": "Zone small power, connected", "unit": "W"},
-        {"path": "zone_totals.diversified_w", "label": "Zone small power, diversified", "unit": "W"}
+        {"each": "heat_loss.zones", "name": "zone", "path": "area_m2", "label": "Floor area", "unit": "m²"},
+        {"each": "zones", "name": "zone", "path": "area_m2", "label": "Floor area", "unit": "m²"},
+        {"each": "heat_loss.zones", "name": "zone", "path": "scaled_kw", "label": "Heat loss", "unit": "kW"},
+        {"each": "ventilation.zones", "name": "zone", "path": "volume_m3", "label": "Air volume", "unit": "m³"},
+        {"each": "ventilation.zones", "name": "zone", "path": "flow_l_per_s", "label": "Ventilation flow", "unit": "l/s"},
+        {"each": "small_power.zones", "name": "zone", "path": "connected_w", "label": "Small power, connected", "unit": "W"},
+        {"each": "small_power.zones", "name": "zone", "path": "diversified_w", "label": "Small power, diversified", "unit": "W"},
+        {"each": "zones", "name": "zone", "path": "scaled_kw", "label": "Heat loss", "unit": "kW"},
+        {"each": "zones", "name": "zone", "path": "volume_m3", "label": "Air volume", "unit": "m³"},
+        {"each": "zones", "name": "zone", "path": "flow_l_per_s", "label": "Ventilation flow", "unit": "l/s"},
+        {"each": "zones", "name": "zone", "path": "connected_w", "label": "Small power, connected", "unit": "W"},
+        {"each": "zones", "name": "zone", "path": "diversified_w", "label": "Small power, diversified", "unit": "W"}
       ],
       "slug": "heating-zone-calculator",
       "title": "Heating Zone Calculator",
       "standard": "Canonical Adelphos room-level zone calculation methods",
-      "summary": "Run an explicit room heat-loss, ventilation or small-power calculation without selecting plant or equipment.",
+      "summary": "Work out room heat loss, ventilation and small power with zone totals, without selecting plant or equipment.",
       "modeField": "calculation_mode",
       "inputTransform": "zone-room-register",
       "fields": [
@@ -2672,12 +2770,24 @@
           "label": "Calculation mode",
           "type": "select",
           "required": true,
-          "placeholder": "Choose a calculation mode",
+          "default": "all",
           "options": [
+            { "value": "all", "label": "Heat loss, ventilation and small power" },
             { "value": "heat_loss", "label": "Heat loss per room" },
             { "value": "ventilation", "label": "Ventilation per room" },
             { "value": "small_power", "label": "Small power per room" }
           ]
+        },
+        {
+          "path": "method",
+          "label": "Area-allowance method",
+          "assumes": "Heat loss uses the usual watts per square metre for each room's category, and small power 10 W/m² with 65% of it in use at once",
+          "type": "select",
+          "hidden": true,
+          "required": true,
+          "default": "area_allowance",
+          "modes": ["all"],
+          "options": [{ "value": "area_allowance", "label": "Area allowance" }]
         },
         {
           "path": "heat_loss_method",
@@ -2738,6 +2848,7 @@
             {
               "room_ref": "Z01",
               "name": "Open office",
+              "zone": "Zone 1",
               "area_m2": 50,
               "volume_m3": 135,
               "category": "commercial",
@@ -2757,6 +2868,14 @@
               "label": "Room name",
               "type": "text",
               "required": true
+            },
+            {
+              "path": "zone",
+              "label": "Zone",
+              "type": "text",
+              "default": "Zone 1",
+              "hint": "Rooms with the same zone name are added up together.",
+              "whenBlank": "this room is left out of the zone totals"
             },
             {
               "path": "area_m2",
@@ -2812,6 +2931,7 @@
             {
               "room_ref": "Z01",
               "name": "Open office",
+              "zone": "Zone 1",
               "area_m2": 50,
               "volume_m3": 135,
               "category": "commercial",
@@ -2834,6 +2954,14 @@
               "label": "Room name",
               "type": "text",
               "required": true
+            },
+            {
+              "path": "zone",
+              "label": "Zone",
+              "type": "text",
+              "default": "Zone 1",
+              "hint": "Rooms with the same zone name are added up together.",
+              "whenBlank": "this room is left out of the zone totals"
             },
             {
               "path": "area_m2",
@@ -2939,22 +3067,23 @@
           "min": 0,
           "max": 1,
           "step": 0.01,
-          "modes": ["heat_loss"]
+          "modes": ["all", "heat_loss"]
         },
         {
           "path": "rooms",
-          "label": "Ventilation room register",
+          "label": "Room register",
           "type": "repeater",
           "itemLabel": "Room",
           "addLabel": "Add room",
           "required": true,
           "minItems": 1,
           "maxItems": 250,
-          "modes": ["ventilation"],
+          "modes": ["all", "ventilation"],
           "default": [
             {
               "room_ref": "Z01",
               "name": "Open office",
+              "zone": "Zone 1",
               "area_m2": 50,
               "volume_m3": 135,
               "category": "commercial",
@@ -2974,6 +3103,14 @@
               "label": "Room name",
               "type": "text",
               "required": true
+            },
+            {
+              "path": "zone",
+              "label": "Zone",
+              "type": "text",
+              "default": "Zone 1",
+              "hint": "Rooms with the same zone name are added up together.",
+              "whenBlank": "this room is left out of the zone totals"
             },
             {
               "path": "area_m2",
@@ -3023,7 +3160,7 @@
           "addLabel": "Add ACH override",
           "minItems": 0,
           "maxItems": 100,
-          "modes": ["ventilation"],
+          "modes": ["all", "ventilation"],
           "itemFields": [
             {
               "path": "category",
@@ -3109,7 +3246,8 @@
             "values": ["area_allowance"]
           },
           "default": [
-            { "room_ref": "Z01", "name": "Open office", "area_m2": 50 }
+            { "room_ref": "Z01", "name": "Open office",
+              "zone": "Zone 1", "area_m2": 50 }
           ],
           "itemFields": [
             {
@@ -3123,6 +3261,14 @@
               "label": "Room name",
               "type": "text",
               "required": true
+            },
+            {
+              "path": "zone",
+              "label": "Zone",
+              "type": "text",
+              "default": "Zone 1",
+              "hint": "Rooms with the same zone name are added up together.",
+              "whenBlank": "this room is left out of the zone totals"
             },
             {
               "path": "area_m2",
@@ -3153,6 +3299,7 @@
             {
               "room_ref": "Z01",
               "name": "Open office",
+              "zone": "Zone 1",
               "area_m2": 50,
               "equipment": [
                 {
@@ -3176,6 +3323,14 @@
               "label": "Room name",
               "type": "text",
               "required": true
+            },
+            {
+              "path": "zone",
+              "label": "Zone",
+              "type": "text",
+              "default": "Zone 1",
+              "hint": "Rooms with the same zone name are added up together.",
+              "whenBlank": "this room is left out of the zone totals"
             },
             {
               "path": "area_m2",

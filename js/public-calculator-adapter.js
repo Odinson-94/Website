@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const ASSET_REVISION = "20261223-warnings1";
+  const ASSET_REVISION = "20261226-zones1";
   const CONFIG_URL = `/data/public-calculator-config.json?v=${ASSET_REVISION}`;
   const RESPONSIBILITY_NOTICE = "The user is responsible for verifying every input, assumption, standard, result and its suitability, and for obtaining competent-person review. Adelphos accepts no responsibility for decisions made using this calculation.";
 
@@ -54,6 +54,35 @@
   // The service's note about names it added itself, not about the visitor's inputs.
   const SERVICE_KEYS = ["inline_tool_result", "export_request", "report", "ignored_inputs", "ignored_inputs_warning"];
 
+  // How a name in the answer ends, and the unit its figure is shown with. Longest first.
+  // The same list as the PDF report's own (_UNITS in Chat's calc_report_export.py).
+  const UNITS = [
+    ["mohm_per_m", "mΩ/m"], ["milliohm_per_m", "mΩ/m"], ["v_per_m", "V/m"], ["l_s_per_person", "l/s per person"], ["ls_per_person", "l/s per person"],
+    ["l_per_person", "litres per person"], ["m3s_per_m2", "m³/s per m²"], ["cm2_per_kw", "cm²/kW"], ["gbp_per_kwh", "£/kWh"], ["mj_per_m3", "MJ/m³"],
+    ["m3_per_h", "m³/h"], ["l_per_s", "l/s"], ["pa_per_m", "Pa/m"], ["w_per_m2", "W/m²"], ["w_per_m3", "W/m³"], ["w_m2_k", "W/m²K"], ["w_m2k", "W/m²K"],
+    ["w_k", "W/K"], ["kwh_m2_yr", "kWh/m² a year"], ["kwh_yr", "kWh/yr"], ["kwh_m2", "kWh/m²"], ["kkh", "kKh"], ["kg_co2", "kgCO2"],
+    ["gbp_kwh", "£/kWh"], ["m3_kg", "m³/kg"], ["m3_s", "m³/s"], ["m3_h", "m³/h"], ["l_s", "l/s"], ["l_min", "l/min"], ["l_h", "l/h"], ["m_s", "m/s"],
+    ["kg_s", "kg/s"], ["kg_h", "kg/h"], ["kg_m3", "kg/m³"], ["kg_kg", "kg/kg"], ["g_kg", "g/kg"], ["kj_kg", "kJ/kg"], ["pa_m", "Pa/m"],
+    ["w_m2", "W/m²"], ["mm_water", "mm of water"], ["m3s", "m³/s"], ["m3h", "m³/h"], ["m3hr", "m³/h"], ["mbar", "mbar"], ["pa_s", "Pa·s"],
+    ["ls", "l/s"], ["lps", "l/s"], ["ms", "m/s"], ["kgs", "kg/s"], ["wm2", "W/m²"], ["kva", "kVA"], ["kw", "kW"], ["w", "W"], ["kwh", "kWh"],
+    ["gbp", "£"], ["kpa", "kPa"], ["pa", "Pa"], ["barg", "barg"], ["bara", "bar absolute"], ["bar", "bar"], ["a2s", "A²s"], ["cm2", "cm²"], ["mm2", "mm²"],
+    ["ohms", "Ω"], ["ka", "kA"], ["ma", "mA"], ["mm", "mm"], ["m2", "m²"], ["m3", "m³"], ["m", "m"], ["c", "°C"], ["degc", "°C"], ["k", "K"],
+    ["force_n", "N"], ["hz", "Hz"], ["deg", "°"], ["amps", "A"], ["a", "A"], ["volts", "V"], ["v", "V"], ["pct", "%"], ["percent", "%"], ["ach", "ACH"],
+    ["lux", "lux"], ["lm", "lm"], ["kg", "kg"], ["l", "litres"], ["s", "s"], ["h", "h"]
+  ];
+  // Names that end like a unit and hold a number without one.
+  const NO_UNIT = ["total_k", "other_k", "fittings_k", "sum_k", "construction_k", "cpc_reference_k", "reference_k", "report_k", "selected_k"];
+
+  // area_m2 is "area" in "m²".
+  function nameAndUnit(key) {
+    if (NO_UNIT.includes(key)) return [key, ""];
+    if (key.endsWith("_dt_c")) return [key.slice(0, -2), "K"];
+    // Milliseconds, not metres a second.
+    if (key.endsWith("_ms") && key.split("_").includes("time")) return [key.slice(0, -3), "ms"];
+    const found = UNITS.find(([ending]) => key.toLowerCase().endsWith(`_${ending}`));
+    return found ? [key.slice(0, -(found[0] === "force_n" ? 2 : found[0].length + 1)), found[1]] : [key, ""];
+  }
+
   function valueAt(source, path) {
     return path.split(".").reduce((value, part) => value == null ? undefined : value[part], source);
   }
@@ -89,8 +118,9 @@
     if (typeof value === "object") {
       Object.entries(value).forEach(([key, item]) => {
         if (SERVICE_KEYS.includes(key)) return;
-        const label = `${prefix} ${key.replaceAll("_", " ")}`.trim();
-        flatten(item, label, rows, depth + 1);
+        const [name, unit] = typeof item === "number" ? nameAndUnit(key) : [key, ""];
+        const label = `${prefix} ${name.replaceAll("_", " ")}`.trim();
+        flatten(unit ? `${item} ${unit}` : item, label, rows, depth + 1);
       });
       return;
     }
@@ -190,8 +220,10 @@
     container.append(heading);
 
     const values = calculation.values || calculation.result || calculation;
+    // One line per main figure, or one for each zone when the answer has several.
     const headline = (calculator.headline || [])
-      .map(({ path, label, unit }) => [label, valueAt(values, path), unit])
+      .flatMap(({ each, name, path, label, unit }) => (each ? valueAt(values, each) || [] : [values])
+        .map((source) => [each ? `${source[name]}: ${label}` : label, valueAt(source, path), unit]))
       .filter(([, value]) => value !== undefined && value !== null)
       .map(([label, value, unit]) => [label, `${typeof value === "number" ? Number(value.toFixed(3)) : value}${unit ? ` ${unit}` : ""}`]);
     if (headline.length) {

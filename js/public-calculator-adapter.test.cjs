@@ -15,7 +15,7 @@ const calculator = {
       itemFields: [{ path: 'area', label: 'Area', type: 'number', min: 1, step: 'any', required: true }] },
   ],
 };
-const { calculators, refusalReason, validateInputs } = require('../api/_public-calculator-handler.js')._test;
+const { calculators, createHandler, refusalReason, validateInputs, verify } = require('../api/_public-calculator-handler.js')._test;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function page(using = calculator) {
@@ -277,7 +277,7 @@ test('a long answer keeps its totals in view and hides nothing', async () => {
   const p = await page();
   answerWith(p, { rows: Array.from({ length: 60 }, (_, row) => ({ area: row, loss: row })), total_kw: 74.486 });
   await p.calculate();
-  assert.ok(shownFirst(p).includes('total kw=74.486'));
+  assert.ok(shownFirst(p).includes('total=74.486 kW'));
   assert.match(p.$('.public-calculator__more summary').textContent, /the other 41 lines/);
   assert.equal(p.window.document.querySelectorAll('.public-calculator__result dt').length, 121);
 });
@@ -397,4 +397,85 @@ test('a text box stops at its limit, and the server refuses anything longer', as
     if (field.type === 'repeater') starts(field.itemFields || []);
   });
   for (const each of calculators.values()) starts(each.fields);
+});
+
+test('figures in the full answer carry their units, and a count does not', async () => {
+  const p = await page();
+  answerWith(p, { load: { Ib_amps: 32.037, power_kw: 7 }, let_through_A2s: 15000, Vd_percent: 0.595, trip_time_ms: 40, total_k: 2, size_mm2: 'none' });
+  await p.calculate();
+  assert.deepEqual(shownFirst(p), ['load Ib=32.037 A', 'load power=7 kW', 'let through=15000 A²s', 'Vd=0.595 %', 'trip time=40 ms', 'total k=2', 'size mm2=none']);
+});
+
+test('Pipe Sizing leads with the pump duty and the density used', async () => {
+  const p = await publishedPage('calc-pipe');
+  answerWith(p, { pump_duty: { flow_kg_s: 1, pressure_loss_kpa: 0.545 }, density_used: "Water at each section's temperature" });
+  await p.calculate();
+  assert.deepEqual(shownFirst(p).slice(0, 3), ['Pump duty, flow=1 kg/s', 'Pump duty, pressure loss=0.545 kPa', "Water density used=Water at each section's temperature"]);
+});
+
+test('Passivhaus asks for the window area and names its limits', async () => {
+  const p = await publishedPage('calc-phpp');
+  p.type('[name="window_area_m2"]', '20');
+  await p.calculate();
+  assert.equal(p.calls[0].inputs.window_area_m2, 20);
+  validateInputs(calculators.get('calc-phpp'), p.calls[0].inputs);
+  for (const [value, reason] of [['5001', 'Enter 5000 or less.'], ['-1', 'Enter 0 or more.'], ['', 'Enter a value. This page starts with 0 m².']]) {
+    p.type('[name="window_area_m2"]', value);
+    await p.calculate();
+    assert.equal(errorBeside(p, '[name="window_area_m2"]'), reason);
+    p.noAnswer();
+  }
+  assert.equal(p.calls.length, 1);
+});
+
+const zoneAnswers = (rooms) => ({
+  calc_zone_heat_loss_per_room: { rooms, zones: [{ zone: 'North', area_m2: 80, scaled_kw: 4.4 }, { zone: 'South', area_m2: 20, scaled_kw: 1.1 }] },
+  calc_zone_ventilation_per_room: { rooms, zones: [{ zone: 'North', volume_m3: 216, flow_l_per_s: 120 }] },
+  calc_zone_small_power_per_room: { rooms, zones: [{ zone: 'North', connected_w: 800, diversified_w: 520 }] },
+});
+
+// The page's own request, through this repository's request handler, to a made-up calculation service.
+async function askHandler(inputs, invokePublicTool, action = 'calculate') {
+  const settings = { ADELPHOS_PUBLIC_TOOL_API_KEY: 'made-up', ADELPHOS_CALCULATOR_TOKEN_SECRET: 'made-up-secret-for-tests-only-0123456789', ADELPHOS_CALCULATOR_RUNTIME_GUARD_MODE: 'memory' };
+  const before = { ...process.env };
+  Object.assign(process.env, settings);
+  try {
+    let body;
+    const response = { setHeader() {}, end: (text) => { body = JSON.parse(text); } };
+    const request = { method: 'POST', headers: {}, query: { path: ['calc-zone', action] }, body: { inputs } };
+    await createHandler({ invokePublicTool })(request, response);
+    return { status: response.statusCode, body };
+  } finally { process.env = before; }
+}
+
+test('Heating Zone works out heat loss, ventilation and small power together, with one report', async () => {
+  const p = await publishedPage('calc-zone');
+  await p.calculate();
+  const { inputs } = p.calls[0];
+  assert.equal(inputs.calculation_mode, 'all');
+  assert.equal(inputs.rooms[0].zone, 'Zone 1');
+  const asked = {};
+  const { status, body } = await askHandler(inputs, async (tool, toolInputs) => {
+    asked[tool] = toolInputs;
+    return { ok: true, ...zoneAnswers(toolInputs.rooms)[tool], export_request: { tool_name: 'calc_export_pdf', inputs: { report: tool, proof: 'x' } } };
+  });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(Object.keys(asked), ['calc_zone_heat_loss_per_room', 'calc_zone_ventilation_per_room', 'calc_zone_small_power_per_room']);
+  assert.deepEqual([asked.calc_zone_heat_loss_per_room.method, asked.calc_zone_heat_loss_per_room.safety_factor, asked.calc_zone_ventilation_per_room.method], ['area_allowance', 0.1, undefined]);
+  const token = verify(body.report.calculationToken, 'made-up-secret-for-tests-only-0123456789');
+  assert.deepEqual(token.exportInputs.reports.map(({ report }) => report), Object.keys(asked));
+  answerWith(p, body.calculation.result);
+  await p.calculate();
+  assert.deepEqual(shownFirst(p).slice(0, 8), ['North: Floor area=80 m²', 'South: Floor area=20 m²', 'North: Heat loss=4.4 kW', 'South: Heat loss=1.1 kW',
+    'North: Air volume=216 m³', 'North: Ventilation flow=120 l/s', 'North: Small power, connected=800 W', 'North: Small power, diversified=520 W']);
+});
+
+test('when one of the three zone answers is refused, its reason is given and no part is shown', async () => {
+  const p = await publishedPage('calc-zone');
+  await p.calculate();
+  const { status, body } = await askHandler(p.calls[0].inputs, async (tool) => (
+    tool === 'calc_zone_ventilation_per_room' ? { ok: false, errors: ['rooms[0].volume_m3 must be a finite non-negative number'] } : { ok: true }));
+  assert.equal(status, 400);
+  assert.match(body.detail, /must be a finite non-negative number/);
+  assert.equal(body.calculation, undefined);
 });

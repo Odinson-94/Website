@@ -26,6 +26,7 @@ const ZONE_MODE_TO_TOOL = Object.freeze({
   ventilation: 'calc_zone_ventilation_per_room',
   small_power: 'calc_zone_small_power_per_room',
 });
+const ALL_ZONE_MODES = 'all';
 
 class CalculatorHttpError extends Error {
   constructor(statusCode, message, reason) {
@@ -202,9 +203,33 @@ function validateBody(body, action) {
   for (const key of Object.keys(body)) if (!allowed.has(key)) throw new Error(`Unexpected request property: ${key}.`);
 }
 
+// The zone calculator's three answers for the same rooms, as one result and one report.
+async function calculateWholeZone(inputs, settings) {
+  const { rooms, safety_factor, method, overrides } = inputs;
+  const asked = {
+    heat_loss: { rooms, method, safety_factor },
+    ventilation: overrides ? { rooms, overrides } : { rooms },
+    small_power: { rooms, method },
+  };
+  const parts = await Promise.all(Object.entries(asked).map(async ([mode, toolInputs]) => (
+    [mode, await settings.invokePublicTool(ZONE_MODE_TO_TOOL[mode], toolInputs, settings)]
+  )));
+  const refused = parts.find(([, part]) => part.ok !== true);
+  if (refused) return refused[1];
+  const handoffs = parts.map(([, part]) => part.export_request);
+  return {
+    ok: true,
+    ...Object.fromEntries(parts.map(([mode, { export_request: _handoff, ...part }]) => [mode, part])),
+    export_request: handoffs.every((handoff) => handoff?.tool_name === 'calc_export_pdf' && handoff.inputs)
+      ? { tool_name: 'calc_export_pdf', inputs: { reports: handoffs.map(({ inputs: sealed }) => sealed) } }
+      : undefined,
+  };
+}
+
 function resolveCanonicalTool(calculator, inputs) {
   if (calculator.id !== 'calc-zone') return calculator.canonicalTool;
   const selectedMode = getPath(inputs, calculator.modeField);
+  if (selectedMode === ALL_ZONE_MODES) return ALL_ZONE_MODES;
   const tool = ZONE_MODE_TO_TOOL[selectedMode];
   if (!tool) throw new Error('Calculation mode is required and must be an allowed option.');
   return tool;
@@ -261,7 +286,7 @@ function deletePath(target, fieldPath) {
 
 function calculatorAllowsTool(calculator, tool) {
   return calculator.id === 'calc-zone'
-    ? Object.values(ZONE_MODE_TO_TOOL).includes(tool)
+    ? tool === ALL_ZONE_MODES || Object.values(ZONE_MODE_TO_TOOL).includes(tool)
     : calculator.canonicalTool === tool;
 }
 
@@ -372,7 +397,9 @@ async function calculate(response, calculator, body, settings) {
   validateInputs(calculator, body.inputs);
   const canonicalTool = resolveCanonicalTool(calculator, body.inputs);
   const toolInputs = canonicalInputs(calculator, body.inputs);
-  const result = await settings.invokePublicTool(canonicalTool, toolInputs, settings);
+  const result = canonicalTool === ALL_ZONE_MODES
+    ? await calculateWholeZone(toolInputs, settings)
+    : await settings.invokePublicTool(canonicalTool, toolInputs, settings);
   if (result.ok !== true) throw new CalculatorHttpError(400, refusalReason(calculator, result), 'inputs_refused');
   const exportRequest = result.export_request;
   if (!exportRequest || exportRequest.tool_name !== 'calc_export_pdf' || !exportRequest.inputs) {
