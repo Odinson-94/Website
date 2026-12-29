@@ -10,6 +10,7 @@ const sapFormSchema = require('../data/sap-public-form-schema.json');
 // server-enforced ceiling without rejecting inputs the published form allows.
 const MAX_BODY_BYTES = 1024 * 1024;
 const TOKEN_TTL_SECONDS = 5 * 60;
+const MAX_TEXT_LENGTH = 100; // for a text box with no maxLength of its own; the page uses the same
 const UPSTREAM_TIMEOUT_MS = 120 * 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 15;
@@ -147,7 +148,8 @@ function validateScalarField(baseField, value, label, inputs) {
     if (typeof value !== 'boolean') throw new Error(`${label} must be true or false.`);
   } else if (field.type === 'text') {
     if (typeof value !== 'string') throw new Error(`${label} must be text.`);
-    if (field.maxLength !== undefined && value.length > field.maxLength) throw new Error(`${label} is too long.`);
+    const limit = field.maxLength ?? MAX_TEXT_LENGTH;
+    if (value.length > limit) throw new Error(`${label} is too long. Use ${limit} characters or fewer.`);
   } else if (field.type === 'date') {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${label} must be a date in YYYY-MM-DD format.`);
   }
@@ -411,7 +413,10 @@ async function report(response, calculator, body, settings) {
   const token = verify(body.calculationToken, settings.tokenSecret);
   if (token.calculatorId !== calculator.id || !calculatorAllowsTool(calculator, token.canonicalTool)) throw new Error('The report token does not belong to this calculator.');
   const tokenId = crypto.createHash('sha256').update(String(body.calculationToken)).digest('hex');
-  if (!await claimReportToken(tokenId, token, settings)) throw new Error('The report token has already been used.');
+  // One download per report. The service deletes its file as it hands it over, and keeps no other copy.
+  if (!await claimReportToken(tokenId, token, settings)) {
+    throw new CalculatorHttpError(410, 'This report has already been downloaded. Each report can be downloaded once, then it is deleted.', 'report_downloaded');
+  }
   try {
     const delivered = await settings.invokePublicTool('calc_export_pdf', token.exportInputs, settings);
     const downloadTicketId = delivered.download_ticket_id

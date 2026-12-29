@@ -291,6 +291,7 @@
       "path": "sections.details.notes",
       "label": "Notes",
       "type": "text",
+      "maxLength": 500,
       "group": "details"
     },
     {
