@@ -1409,6 +1409,35 @@
     },
     {
       "id": "calc-drainage",
+      "headline": [
+        {"path": "selected_pipe.pipe", "label": "Drain pipe"},
+        {"path": "selected_pipe.id_mm", "label": "Bore", "unit": "mm"},
+        {"path": "selected_pipe.capacity_l_s", "label": "Capacity", "unit": "l/s"},
+        {"path": "selected_pipe.velocity_m_s", "label": "Speed", "unit": "m/s"},
+        {"path": "condensate_kg_h", "label": "Water made", "unit": "kg/h"}
+      ],
+      "stateWords": "Check before use",
+      "warningPaths": ["warnings"],
+      "resultLabels": {
+        "ok": null,
+        "warnings": null,
+        "selected_pipe": null,
+        "condensate_kg_h": null,
+        "design_flow_l_s": {"label": "Design flow", "unit": "l/s"},
+        "units_served": null,
+        "safety_factor": null,
+        "fall": null,
+        "filling_degree": null,
+        "ks_mm": null,
+        "psychrometrics.w_on_kg_kg": {"label": "Moisture on the coil", "unit": "kg/kg"},
+        "psychrometrics.w_off_kg_kg": {"label": "Moisture off the coil", "unit": "kg/kg"},
+        "psychrometrics.dry_air_mass_flow_kg_s": {"label": "Dry air flow", "unit": "kg/s"},
+        "psychrometrics.condensate_per_unit_kg_h": {"label": "Water made by each unit", "unit": "kg/h"},
+        "capacity_table.*.pipe": {"label": "Pipe {n}"},
+        "capacity_table.*.id_mm": {"label": "Pipe {n} bore", "unit": "mm"},
+        "capacity_table.*.capacity_l_s": {"label": "Pipe {n} capacity", "unit": "l/s"},
+        "capacity_table.*.velocity_m_s": {"label": "Pipe {n} speed", "unit": "m/s"}
+      },
       "slug": "drainage-fall-calculator",
       "title": "Condensate Drainage Fall Calculator",
       "canonicalTool": "calc_condensate_pipe_sizing_compute",
@@ -1498,7 +1527,7 @@
           "required": true,
           "type": "number",
           "valueType": "integer",
-          "default": 2,
+          "default": 1,
           "min": 1,
           "step": 1,
           "modes": ["psychrometric"]
@@ -1528,7 +1557,7 @@
           "required": true,
           "type": "number",
           "unit": "mm",
-          "default": 0.0015,
+          "default": 0.25,
           "min": 0,
           "step": 0.0001
         },
