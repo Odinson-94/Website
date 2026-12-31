@@ -340,7 +340,7 @@ async function callTool(tool, inputs, apiKey, baseUrl) {
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body || !body.result) throw new Error(`The canonical calculator service failed (${response.status}).`);
+  if (!response.ok || !body || !body.result) throw new Error(`The calculator did not answer (${response.status}). Try again in a minute.`);
   return body.result;
 }
 
@@ -354,10 +354,10 @@ async function calculate(response, calculator, body, settings) {
   const canonicalTool = resolveCanonicalTool(calculator, body.inputs);
   const toolInputs = canonicalInputs(calculator, body.inputs);
   const result = await settings.invokePublicTool(canonicalTool, toolInputs, settings);
-  if (result.ok !== true) throw new Error('The canonical calculator rejected these inputs.');
+  if (result.ok !== true) throw new Error('The calculator rejected these values. Check them, then calculate again.');
   const exportRequest = result.export_request;
   if (!exportRequest || exportRequest.tool_name !== 'calc_export_pdf' || !exportRequest.inputs) {
-    throw new Error('The canonical calculator returned no approved PDF handoff.');
+    throw new Error('The calculator gave no report with its answer. Try again in a minute.');
   }
   const stateHash = String(result.state_hash || result.stateHash || crypto.createHash('sha256').update(JSON.stringify(result)).digest('hex'));
   const token = sign({
@@ -391,7 +391,7 @@ async function report(response, calculator, body, settings) {
       || delivered.download?.download_ticket_id
       || delivered.download?.ticket_id;
     if (!downloadTicketId || !/^[A-Za-z0-9._~-]+$/.test(String(downloadTicketId))) {
-      throw new Error('The report exporter returned no valid public download ticket.');
+      throw new Error('The report could not be made. Try again in a minute.');
     }
     const absoluteDownload = new URL(
       `/v1/public/downloads/${encodeURIComponent(String(downloadTicketId))}`,
@@ -402,9 +402,9 @@ async function report(response, calculator, body, settings) {
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     const contentType = pdfResponse.headers.get('content-type') || '';
-    if (!pdfResponse.ok || !contentType.toLowerCase().startsWith('application/pdf')) throw new Error('The report ticket did not return a PDF.');
+    if (!pdfResponse.ok || !contentType.toLowerCase().startsWith('application/pdf')) throw new Error('The report could not be downloaded. Try again in a minute.');
     const bytes = Buffer.from(await pdfResponse.arrayBuffer());
-    if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('The report response is not a valid PDF.');
+    if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('The report came back damaged. Try again in a minute.');
     response.statusCode = 200;
     response.setHeader('Content-Type', 'application/pdf');
     response.setHeader('Content-Disposition', `attachment; filename="${safeFilename(delivered.filename, `${calculator.slug}-adelphos-report.pdf`)}"`);

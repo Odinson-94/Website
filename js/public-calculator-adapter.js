@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const ASSET_REVISION = "20260807-blockchat1";
+  const ASSET_REVISION = "20261231-plain1";
   const CONFIG_URL = `/data/public-calculator-config.json?v=${ASSET_REVISION}`;
   const RESPONSIBILITY_NOTICE = "The user is responsible for verifying every input, assumption, standard, result and its suitability, and for obtaining competent-person review. Adelphos accepts no responsibility for decisions made using this calculation.";
 
@@ -123,16 +123,60 @@
     container.append(block);
   }
 
+  // The answer in the calculator service's own plain names, units and small tables. The PDF prints the same words.
+  function renderNamedAnswer(container, report, assumptions) {
+    report.answer.forEach((section, index) => {
+      container.append(element("h4", "public-calculator__section-heading", section.title));
+      if (section.lines) {
+        const list = resultList(section.lines.map(({ name, value }) => [name, value]));
+        list.classList.add("public-calculator__named");
+        if (index === 0) list.classList.add("public-calculator__headline");
+        container.append(list);
+        return;
+      }
+      const frame = element("div", "public-calculator__table");
+      const table = element("table");
+      table.setAttribute("aria-label", section.title);
+      const head = element("tr");
+      section.columns.forEach((name) => {
+        const cell = element("th", "", name);
+        cell.scope = "col";
+        head.append(cell);
+      });
+      table.append(element("thead"), element("tbody"));
+      table.tHead.append(head);
+      section.rows.forEach((cells) => {
+        const row = element("tr");
+        cells.forEach((text) => row.append(element("td", "", text)));
+        table.tBodies[0].append(row);
+      });
+      frame.append(table);
+      container.append(frame);
+    });
+    renderAssumptions(container, assumptions);
+    if (!report.warnings.length) return;
+    const block = element("div", "public-calculator__warnings");
+    const list = element("ul");
+    report.warnings.forEach((warning) => list.append(element("li", "", warning)));
+    block.append(element("strong", "", "What to look out for"), list);
+    container.append(block);
+  }
+
   function renderResults(container, calculation, assumptions, calculator) {
     container.replaceChildren();
     const heading = element("div", "public-calculator__result-heading");
-    heading.append(element("span", "public-calculator__eyebrow", "Protected Adelphos result"));
+    heading.append(element("span", "public-calculator__eyebrow", "Adelphos calculation"));
     heading.append(element("h3", "", calculation.title || "Calculation results"));
-    const state = element("span", "public-calculator__state", calculation.state || calculation.overallState || "REVIEW");
+    const state = element("span", "public-calculator__state", calculation.state || calculation.overallState || "Check before use");
     heading.append(state);
     container.append(heading);
 
     const values = calculation.values || calculation.result || calculation;
+    if (Array.isArray(values.report?.answer)) {
+      renderNamedAnswer(container, values.report, assumptions);
+      return;
+    }
+    // A calculator service from before it sent plain names. This can go once Chat with pull request 2892 is live.
     const headline = (calculator.headline || [])
       .map(({ path, label, unit }) => [label, valueAt(values, path), unit])
       .filter(([, value]) => value !== undefined && value !== null)
@@ -332,7 +376,7 @@
     const body = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = body && (body.detail || body.error || body.message);
-      const error = new Error(detail || `Calculation service returned HTTP ${response.status}.`);
+      const error = new Error(detail || `The calculator did not answer (${response.status}). Try again in a minute.`);
       error.status = response.status;
       error.reason = body && body.reason;
       throw error;
@@ -345,7 +389,7 @@
   }
 
   function showServiceError(status, error) {
-    status.replaceChildren(document.createTextNode(`${error.message} This calculator never falls back to browser arithmetic.`));
+    status.replaceChildren(document.createTextNode(error.message));
   }
 
   const ACCOUNT_LINKS = [["Log in", "https://chat.adelphos.ai/login"], ["sign up", "https://chat.adelphos.ai/register"]];
@@ -420,7 +464,7 @@
         sectionList.append(details);
         groupGrids.set(section.key, grid);
       });
-      const disclosure = element("p", "public-calculator__section-note", "Every canonical SAP editable field is provided below. Sections collapse for navigation only; no engineering input is hidden or preset.");
+      const disclosure = element("p", "public-calculator__section-note", "Every SAP box is here. Open a section to see its boxes. None of them is filled in for you.");
       form.append(disclosure, sectionList);
     } else {
       form.append(defaultGrid);
@@ -459,7 +503,7 @@
     actions.append(calculateButton, pdfButton);
     form.append(actions);
 
-    const status = element("p", "public-calculator__status", "Ready for inputs. Calculate to return the protected Adelphos result.");
+    const status = element("p", "public-calculator__status", "Enter your figures, then press Calculate.");
     status.setAttribute("role", "status");
     const result = element("section", "public-calculator__result");
     result.hidden = true;
@@ -525,7 +569,7 @@
       });
 
       calculateButton.disabled = true;
-      clearAnswer("Calling the canonical Adelphos calculation service…");
+      clearAnswer("Calculating…");
       const askedVersion = inputsVersion;
       try {
         const response = await fetch(endpoint(api.calculateTemplate, calculator.id), {
@@ -537,7 +581,7 @@
         const body = await readJson(response);
         if (askedVersion !== inputsVersion) return;
         if (!body || body.ok !== true || !body.calculation) {
-          throw new Error("The calculation service did not return the required canonical result envelope.");
+          throw new Error("The answer came back incomplete. Try again in a minute.");
         }
         renderResults(result, body.calculation, assumptions, calculator);
         result.hidden = false;
@@ -546,7 +590,7 @@
         pdfButton.disabled = !calculationToken;
         status.textContent = calculationToken
           ? "Calculation complete. The PDF report is ready. You can download it once."
-          : "Calculation complete. PDF download was not included in this response.";
+          : "Calculation complete. No PDF report came with this answer.";
       } catch (error) {
         if (askedVersion !== inputsVersion) return;
         showServiceError(status, error);
@@ -563,7 +607,7 @@
     pdfButton.addEventListener("click", async () => {
       if (!calculationToken) return;
       pdfButton.disabled = true;
-      status.textContent = "Preparing the branded Adelphos PDF…";
+      status.textContent = "Making the PDF report…";
       const askedToken = calculationToken;
       const say = (show) => { if (askedToken === calculationToken) show(); };
       let started = false;
@@ -577,7 +621,7 @@
         const contentType = response.headers.get("Content-Type") || "";
         if (!response.ok || !contentType.toLowerCase().startsWith("application/pdf")) {
           if (contentType.toLowerCase().includes("application/json")) await readJson(response);
-          throw new Error("The report service did not return an application/pdf response.");
+          throw new Error("The report did not arrive. Try again in a minute.");
         }
         started = true;
         const blob = await response.blob();
@@ -620,21 +664,21 @@
       await Promise.all(Array.from(roots).map(async (root) => {
         let calculator = config.calculators.find((item) => item.id === root.dataset.calculatorId);
         if (!calculator) {
-          root.textContent = "Calculator configuration was not found.";
+          root.textContent = "This calculator could not be found.";
           return;
         }
         if (calculator.fieldsSource) {
           const schemaResponse = await fetch(`${calculator.fieldsSource}?v=${ASSET_REVISION}`, { headers: { "Accept": "application/json" } });
           const schema = await readJson(schemaResponse);
           if (schema.canonicalTool !== calculator.canonicalTool || !Array.isArray(schema.fields)) {
-            throw new Error("The calculator field schema does not match its canonical tool.");
+            throw new Error("The boxes on this page don't match the calculator.");
           }
           calculator = { ...calculator, ...schema };
         }
         mount(root, config, calculator);
       }));
     } catch (error) {
-      roots.forEach((root) => { root.textContent = `Calculator configuration failed: ${error.message}`; });
+      roots.forEach((root) => { root.textContent = `The calculator could not be loaded: ${error.message}`; });
     }
   }
 

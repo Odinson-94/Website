@@ -318,6 +318,56 @@
   font-size: 13px;
 }
 
+.public-calculator__named dt {
+  text-transform: none;
+}
+
+.public-calculator__section-heading {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 20px 0 8px;
+}
+
+.public-calculator__section-heading + .public-calculator__results {
+  margin-top: 0;
+}
+
+/* A wide table scrolls on its own; it never widens the page. */
+.public-calculator,
+.public-calculator__result {
+  min-width: 0;
+}
+
+.public-calculator__table {
+  border: 1px solid var(--calc-line);
+  overflow-x: auto;
+}
+
+.public-calculator__table table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.public-calculator__table th,
+.public-calculator__table td {
+  border-bottom: 1px solid var(--calc-line);
+  padding: 9px 11px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.public-calculator__table tr:last-child td {
+  border-bottom: 0;
+}
+
+.public-calculator__table th {
+  background: var(--calc-panel);
+  color: var(--calc-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .public-calculator__headline {
   margin-bottom: 16px;
 }
