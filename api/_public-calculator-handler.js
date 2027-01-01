@@ -26,6 +26,7 @@ const ZONE_MODE_TO_TOOL = Object.freeze({
   ventilation: 'calc_zone_ventilation_per_room',
   small_power: 'calc_zone_small_power_per_room',
 });
+const ALL_ZONE_MODES = 'all';
 
 class CalculatorHttpError extends Error {
   constructor(statusCode, message, reason) {
@@ -202,12 +203,55 @@ function validateBody(body, action) {
   for (const key of Object.keys(body)) if (!allowed.has(key)) throw new Error(`Unexpected request property: ${key}.`);
 }
 
+// The zone calculator's three answers for the same rooms, as one result and one report.
+async function calculateWholeZone(inputs, settings) {
+  const { rooms, safety_factor, method, overrides } = inputs;
+  const asked = {
+    heat_loss: { rooms, method, safety_factor },
+    ventilation: overrides ? { rooms, overrides } : { rooms },
+    small_power: { rooms, method },
+  };
+  const parts = await Promise.all(Object.entries(asked).map(async ([mode, toolInputs]) => (
+    [mode, await settings.invokePublicTool(ZONE_MODE_TO_TOOL[mode], toolInputs, settings)]
+  )));
+  const refused = parts.find(([, part]) => part.ok !== true);
+  if (refused) return refused[1];
+  const handoffs = parts.map(([, part]) => part.export_request);
+  return {
+    ok: true,
+    ...Object.fromEntries(parts.map(([mode, { export_request: _handoff, ...part }]) => [mode, part])),
+    export_request: handoffs.every((handoff) => handoff?.tool_name === 'calc_export_pdf' && handoff.inputs)
+      ? { tool_name: 'calc_export_pdf', inputs: { reports: handoffs.map(({ inputs: sealed }) => sealed) } }
+      : undefined,
+  };
+}
+
 function resolveCanonicalTool(calculator, inputs) {
   if (calculator.id !== 'calc-zone') return calculator.canonicalTool;
   const selectedMode = getPath(inputs, calculator.modeField);
+  if (selectedMode === ALL_ZONE_MODES) return ALL_ZONE_MODES;
   const tool = ZONE_MODE_TO_TOOL[selectedMode];
   if (!tool) throw new Error('Calculation mode is required and must be an allowed option.');
   return tool;
+}
+
+// The service's own reason, with each input called what its box is called.
+function refusalReason(calculator, result) {
+  // Some tools put the name of the fault in `error` and say what is wrong in `message`.
+  const reason = [].concat(result.errors || [], result.error || [], result.message || [])
+    .find((text) => typeof text === 'string' && text && !/^\w*(?:Error|Exception)$/.test(text));
+  if (typeof reason !== 'string' || !reason || reason.length > 300 || PRIVATE_RESULT_TEXT.test(reason)) {
+    return 'The canonical calculator rejected these inputs.';
+  }
+  const labels = new Map();
+  const collect = (fields) => fields.forEach((field) => {
+    const name = field.path.split('.').pop();
+    if (!labels.has(name)) labels.set(name, field.label);
+    if (field.itemFields) collect(field.itemFields);
+  });
+  collect(calculator.fields);
+  const named = reason.replace(/\b[a-z][a-z0-9]*(?:_[A-Za-z0-9]+)+\b/g, (name) => labels.get(name) || name);
+  return /[.!?]$/.test(named) ? named : `${named}.`;
 }
 
 function canonicalInputs(calculator, inputs) {
@@ -242,7 +286,7 @@ function deletePath(target, fieldPath) {
 
 function calculatorAllowsTool(calculator, tool) {
   return calculator.id === 'calc-zone'
-    ? Object.values(ZONE_MODE_TO_TOOL).includes(tool)
+    ? tool === ALL_ZONE_MODES || Object.values(ZONE_MODE_TO_TOOL).includes(tool)
     : calculator.canonicalTool === tool;
 }
 
@@ -353,8 +397,10 @@ async function calculate(response, calculator, body, settings) {
   validateInputs(calculator, body.inputs);
   const canonicalTool = resolveCanonicalTool(calculator, body.inputs);
   const toolInputs = canonicalInputs(calculator, body.inputs);
-  const result = await settings.invokePublicTool(canonicalTool, toolInputs, settings);
-  if (result.ok !== true) throw new Error('The canonical calculator rejected these inputs.');
+  const result = canonicalTool === ALL_ZONE_MODES
+    ? await calculateWholeZone(toolInputs, settings)
+    : await settings.invokePublicTool(canonicalTool, toolInputs, settings);
+  if (result.ok !== true) throw new CalculatorHttpError(400, refusalReason(calculator, result), 'inputs_refused');
   const exportRequest = result.export_request;
   if (!exportRequest || exportRequest.tool_name !== 'calc_export_pdf' || !exportRequest.inputs) {
     throw new Error('The canonical calculator returned no approved PDF handoff.');
@@ -448,4 +494,4 @@ function createHandler(dependencies = {}) {
 
 const handler = createHandler();
 module.exports = handler;
-module.exports._test = { sign, verify, validateInputs, validateBody, resolveCanonicalTool, canonicalInputs, publicCalculationResult, routeParts, calculators, ZONE_MODE_TO_TOOL, createHandler, callTool, invokePublicTool, CalculatorHttpError };
+module.exports._test = { sign, verify, validateInputs, validateBody, resolveCanonicalTool, canonicalInputs, refusalReason, publicCalculationResult, routeParts, calculators, ZONE_MODE_TO_TOOL, createHandler, callTool, invokePublicTool, CalculatorHttpError };
