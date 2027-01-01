@@ -254,7 +254,7 @@
         <div>
           <h4>Resources</h4>
           <ul>
-            <li><a href="/connect">ADX Programmes · MCP schemas</a></li>
+            <li><a href="/connect">ADX Connect</a></li>
             <li><a href="/resources/index.html">Free Families</a></li>
             <li><a href="/resources/index.html">Free Templates</a></li>
             <li><a href="/resources/index.html">Free Asset Data</a></li>

@@ -8,13 +8,32 @@ function page(url) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADX Programmes · Adelphos</title>
-<meta name="description" content="Create your Adelphos account, download the ADX Programmes MCP schema pack and check connection availability for ChatGPT and Claude.">
+<title>ADX Connect · Adelphos</title>
+<meta name="description" content="Create an Adelphos account and check connection availability for ChatGPT and Claude.">
 <link rel="canonical" href="https://adelphos.ai/connect">
+<link rel="icon" type="image/png" href="/logos/Node%20Logo.png">
+<script>
+  (function(){
+    const c = document.cookie.match(/(?:^|; )darkMode=([^;]*)/);
+    const dark = (c && c[1] === 'true') || localStorage.getItem('darkMode') === 'true';
+    if (dark) document.documentElement.classList.add('dark-mode');
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Display:opsz,wght@14..32,300;500;600&family=JetBrains+Mono:wght@400;500&display=block">
 <link rel="stylesheet" href="/css/bundles/generic.css">
 <link rel="stylesheet" href="/css/bundles/shared.css">
+<link rel="stylesheet" href="/css/bundles/sandbox.css">
+<link rel="stylesheet" href="/css/bundles/page.css">
 <style>
-body {margin:0; font-family:Inter,system-ui,sans-serif}
+body {margin:0; background:var(--ad-bg,#f5f3ef);font-family:'Inter Display',Inter,system-ui,sans-serif}
+html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
+.sandbox-footer {margin-top:0}
+.sandbox-footer .footer-grid {grid-template-columns:2fr 1fr 1fr 1fr}
+.sandbox-footer .footer-tag {color:inherit}
+@media(max-width:900px){.sandbox-footer .footer-grid{grid-template-columns:1fr 1fr;gap:26px}}
+@media(max-width:600px){.sandbox-footer{padding:32px 24px}.sandbox-footer .footer-grid{grid-template-columns:1fr}.sandbox-footer .footer-bottom{flex-wrap:wrap;gap:18px}}
 .adx-connect {box-sizing:border-box; max-width:820px; margin:auto; padding:clamp(114px,15vh,184px) 24px 90px; line-height:1.6; color:#183347; text-align:left}
 .dark-mode .adx-connect {color:#edf8ff}
 .adx-connect h1 {font:500 clamp(35px,6vw,58px)/1.08 system-ui; letter-spacing:-.045em; margin:14px 0 22px; color:inherit}
@@ -38,16 +57,14 @@ body {margin:0; font-family:Inter,system-ui,sans-serif}
 <body>
 <main class="adx-connect">
 <small>Adelphos / ADX Connect</small>
-<h1>ADX Programmes</h1>
-<p>Create an account with your email address, or <a href="https://chat.adelphos.ai/login">sign in to Adelphos</a>.</p>
+<h1>Connect to ADX</h1>
+<p>Use ChatGPT or Claude to work with your Adelphos projects and programmes.</p>
 <div class="adx-actions">
 <a href="https://chat.adelphos.ai/register">Create your account</a>
-<a href="/downloads/ADX-Programmes-MCP.json" download>Download MCP schemas ↓</a>
+<a href="https://chat.adelphos.ai/login">Sign in</a>
 </div>
-<section><h2>What’s in the pack?</h2>
-<p>One JSON file describes 35 operations for programmes, tasks, schedules and sharing. It lists the inputs each operation accepts. The download contains no executable code and grants no access to projects.</p></section>
 <section><h2>ChatGPT and Claude</h2>
-<p class="adx-state">${url ? 'The ADX connection is available. Authorise each app separately.' : 'Live MCP connections are currently unavailable. You can still create your account and download the schemas.'}</p></section>
+<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'Connections are currently unavailable. You can still create an account or sign in to Adelphos.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
 <h2 id="address">Public MCP server</h2>
 <div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" id="copy" hidden>Copy address</button></div>
@@ -84,13 +101,6 @@ module.exports = async function connect(req, res) {
     res.setHeader('Allow', 'GET, HEAD');
     res.statusCode = 405;
     return res.end();
-  }
-  if (req.query?.status === 'programmes') {
-    const status = await require('./_programme-status.js').current();
-    res.setHeader('Content-Type','application/json; charset=utf-8');
-    res.setHeader('Cache-Control','public, s-maxage=30, max-age=0');
-    res.statusCode=200;
-    return res.end(req.method==='HEAD' ? undefined : JSON.stringify({service:'ADX Programmes',status}));
   }
   const url = await publishedAddress();
   const json = /^application\/json\b/i.test(req.headers.accept || '');
