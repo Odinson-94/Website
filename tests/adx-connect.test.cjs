@@ -1,0 +1,99 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const handler=require('../api/connect.js');
+const base='https://example.adelphos.ai/adx';
+async function request(method='GET',accept='text/html') {
+  let out={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
+  await handler({method,headers:{accept,host:'wrong.invalid',cookie:'private=never-show',authorization:'Bearer never-show'},query:{url:'https://wrong.invalid'}},out);
+  return out;
+}
+test('only explicit Adelphos origins and path components are accepted',()=>{
+  assert.equal(handler.endpoint(base+'/'),base+'/api/mcp');
+  for (let v of [null, 'https://example.adelphos.ai.evil.org', 'https://user@adelphos.ai', 'http://adelphos.ai', base+'?access_token=s',base+'#fragment', base+'/../evil',base+'<script>',base+'%22',base+'//'])
+    assert.equal(handler.endpoint(v),null);
+});
+test('disabled and incomplete deployments expose no address',async()=>{
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  delete process.env.ADX_MCP_PUBLISHED;
+  assert.equal((await request()).statusCode,200);
+  assert(!(await request()).body.includes('/api/mcp'));
+  process.env.ADX_MCP_PUBLISHED='on';
+  delete process.env.ADX_MCP_PUBLIC_BASE;
+  assert.deepEqual(JSON.parse((await request('GET','application/json')).body),{error:'unavailable'});
+});
+function fixture(){
+  const issuer='https://auth.example.test/tenant';
+  const resource=base+'/api/mcp', metadata=base+'/.well-known/oauth-protected-resource';
+  const docs={
+    [metadata]:{resource,authorization_servers:[issuer],scopes_supported:['resource.invoke']},
+    ['https://auth.example.test/.well-known/oauth-authorization-server/tenant']:{
+      issuer,authorization_endpoint:issuer+'/auth',token_endpoint:issuer+'/token',
+      code_challenge_methods_supported:['S256'],grant_types_supported:['authorization_code','refresh_token'],
+      scopes_supported:['resource.invoke','offline_access']
+    }
+  };
+  let status=401;
+  const fake=async(url,opts)=>{
+    assert.equal(opts.redirect,'error');
+    if(url===resource){
+      assert.equal(JSON.parse(opts.body).method,'tools/list');
+      return new Response(null,{status,headers:{'www-authenticate':'Bearer resource_metadata="'+metadata+'"'}});
+    }
+    assert(docs[url]);
+    return Response.json(docs[url]);
+  };
+  return {fake,issuer,docs,metadata,setStatus:v=>{status=v}};
+}
+test('discovery requires a challenge, exact resource, PKCE and renewal',async()=>{
+  const check=require('./check-adx-discovery.cjs');
+  const {fake,issuer,docs,metadata,setStatus}=fixture();
+  const resource=base+'/api/mcp';
+  await check(base,issuer,fake);
+  setStatus(200); await assert.rejects(check(base,issuer,fake)); setStatus(401);
+  docs[metadata].resource=issuer; await assert.rejects(check(base,issuer,fake)); docs[metadata].resource=resource;
+  const auth=Object.values(docs)[1];
+  auth.code_challenge_methods_supported=[]; await assert.rejects(check(base,issuer,fake)); auth.code_challenge_methods_supported=['S256'];
+  auth.grant_types_supported.pop(); await assert.rejects(check(base,issuer,fake));
+});
+test('both clients see one public OAuth endpoint without JavaScript',async t=>{
+  const {fake,issuer}=fixture();
+  t.mock.method(global,'fetch',fake);
+  process.env.ADX_MCP_ISSUER=issuer;
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  process.env.ADX_MCP_PUBLISHED='on';
+  const page=(await request());
+  assert.equal(page.statusCode,200);
+  assert.equal(page.body.split(base+'/api/mcp').length,2);
+  assert.match(page.body,/ChatGPT/); assert.match(page.body,/Claude/);
+  assert.match(page.body,/chat.adelphos.ai\/register/);
+  assert.doesNotMatch(page.body,/never-show|wrong.invalid|checkout|stripe/i);
+  assert.deepEqual(JSON.parse((await request('GET','application/json')).body),{name:'ADX',transport:'streamable-http',authentication:'oauth2',url:base+'/api/mcp'});
+  assert.equal((await request('HEAD')).body,undefined);
+  assert.equal((await request('POST')).statusCode,405);
+});
+
+test('gateway failures hide the address even with publication enabled',async t=>{
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  process.env.ADX_MCP_PUBLISHED='on';
+  const fn=t.mock.method(global,'fetch',async(url,opts)=>{
+    assert.equal(url,base+'/api/mcp');
+    assert.equal(opts.headers.authorization,undefined);
+    assert.equal(opts.headers.cookie,undefined);
+    return new Response('Chat 404',{status:404});
+  });
+  process.env.ADX_MCP_ISSUER='https://auth.example.test/outage';
+  const [html,json]=await Promise.all([request(),request('GET','application/json')]);
+  assert.equal(fn.mock.callCount(),1);
+  assert.equal(html.statusCode,200);
+  assert.doesNotMatch(html.body,/api\/mcp|Copy address/);
+  assert.match(html.body,/chat\.adelphos\.ai\/register/);
+  assert.match(html.body,/currently unavailable/);
+  assert.match(html.body,/ADX-Programmes-MCP\.json/);
+  assert.deepEqual(JSON.parse(json.body),{error:'unavailable'});
+  assert.equal(json.statusCode,503);
+  process.env.ADX_MCP_ISSUER='https://auth.example.test/timeout';
+  fn.mock.mockImplementation(async()=>{throw new Error('timed out')});
+  assert.equal((await request()).statusCode,200);
+  assert.equal(fn.mock.callCount(),2);
+});

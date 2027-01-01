@@ -1,0 +1,103 @@
+'use strict';
+
+const {publishedAddress,endpoint}=require('./_adx-discovery.js');
+
+function page(url) {
+  return `<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADX Programmes · Adelphos</title>
+<meta name="description" content="Create your Adelphos account, download the ADX Programmes MCP schema pack and check connection availability for ChatGPT and Claude.">
+<link rel="canonical" href="https://adelphos.ai/connect">
+<link rel="stylesheet" href="/css/bundles/generic.css">
+<link rel="stylesheet" href="/css/bundles/shared.css">
+<style>
+body {margin:0; font-family:Inter,system-ui,sans-serif}
+.adx-connect {box-sizing:border-box; max-width:820px; margin:auto; padding:clamp(114px,15vh,184px) 24px 90px; line-height:1.6; color:#183347; text-align:left}
+.dark-mode .adx-connect {color:#edf8ff}
+.adx-connect h1 {font:500 clamp(35px,6vw,58px)/1.08 system-ui; letter-spacing:-.045em; margin:14px 0 22px; color:inherit}
+.adx-connect h2 {font:600 19px/1.3 system-ui; color:inherit; margin:0 0 8px}
+.adx-connect p {font:400 16px/1.65 system-ui; margin:0 0 18px; color:inherit}
+.adx-connect small {font:600 12px/1.4 monospace; letter-spacing:.12em; text-transform:uppercase}
+.adx-connect section {border-top:1px solid #829fa566; padding:22px 0 6px}
+.adx-connect a {color:inherit; text-underline-offset:3px}
+.adx-address {display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px; background:#619bb619; border-radius:10px; margin-top:10px}
+.adx-address code {overflow-wrap:anywhere; flex:1 1 250px; font:500 15px/1.6 monospace; user-select:all}
+.adx-address button {background:#156082; color:white; border:0; padding:13px 20px; font:600 15px/1.3 system-ui; cursor:pointer; border-radius:6px}
+#copied {display:block; min-height:28px; font-size:14px}
+.adx-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:34px}
+.adx-actions a{display:inline-flex;align-items:center;min-height:46px;border-radius:7px;padding:0 18px;text-decoration:none;font-weight:500;border:1px solid #648399}
+.adx-actions a:first-child{background:#156082;color:white;border-color:#156082}
+.adx-actions a:hover{box-shadow:0 0 0 3px #619bb639}
+.adx-connect .adx-state{font-size:15px;margin-bottom:26px}
+.adx-connect section:last-of-type{border-bottom:1px solid #829fa566}
+</style>
+</head>
+<body>
+<main class="adx-connect">
+<small>Adelphos / ADX Connect</small>
+<h1>ADX Programmes</h1>
+<p>Create an account with your email address, or <a href="https://chat.adelphos.ai/login">sign in to Adelphos</a>.</p>
+<div class="adx-actions">
+<a href="https://chat.adelphos.ai/register">Create your account</a>
+<a href="/downloads/ADX-Programmes-MCP.json" download>Download MCP schemas ↓</a>
+</div>
+<section><h2>What’s in the pack?</h2>
+<p>One JSON file describes 35 operations for programmes, tasks, schedules and sharing. It lists the inputs each operation accepts. The download contains no executable code and grants no access to projects.</p></section>
+<section><h2>ChatGPT and Claude</h2>
+<p class="adx-state">${url ? 'The ADX connection is available. Authorise each app separately.' : 'Live MCP connections are currently unavailable. You can still create your account and download the schemas.'}</p></section>
+${url ? `<p>Use this server address for both apps.</p>
+<h2 id="address">Public MCP server</h2>
+<div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" id="copy" hidden>Copy address</button></div>
+<span role="status" id="copied"></span>
+<section><h2>ChatGPT</h2>
+<p>On the web, open Settings → Apps. If your workspace allows custom apps, enable developer mode and create an app called ADX. Paste the address above and choose OAuth. <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT setup guide</a></p></section>
+<section><h2>Claude</h2>
+<p>Open Settings → Connectors and add a custom connector called ADX. Paste the same address, then choose Connect. <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude setup guide</a></p></section>
+<section><h2>Authorise your account</h2>
+<p>Sign in on Adelphos or <a href="https://chat.adelphos.ai/register">create an Adelphos account</a>. Return to the app, review the requested permissions and approve access. If you cannot add a connector, ask your workspace administrator.</p>
+<p>In a new chat with ADX enabled, ask to list the programmes for a project you can open. Keep passwords and sign-in codes out of chat.</p></section>
+<script>
+const copy = document.getElementById('copy');
+if (navigator.clipboard) {
+  copy.hidden = false;
+  copy.onclick = async () => {
+    const address = document.getElementById('endpoint').textContent;
+    const status = document.getElementById('copied');
+    try { await navigator.clipboard.writeText(address); status.textContent = 'Server address copied.'; }
+    catch { status.textContent = 'Select the server address above and copy it manually.'; }
+  };
+}
+</script>` : ''}
+</main>
+<script src="/shell.js"></script>
+</body>
+</html>`;
+}
+
+module.exports = async function connect(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Vary', 'Accept');
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    res.setHeader('Allow', 'GET, HEAD');
+    res.statusCode = 405;
+    return res.end();
+  }
+  if (req.query?.status === 'programmes') {
+    const status = await require('./_programme-status.js').current();
+    res.setHeader('Content-Type','application/json; charset=utf-8');
+    res.setHeader('Cache-Control','public, s-maxage=30, max-age=0');
+    res.statusCode=200;
+    return res.end(req.method==='HEAD' ? undefined : JSON.stringify({service:'ADX Programmes',status}));
+  }
+  const url = await publishedAddress();
+  const json = /^application\/json\b/i.test(req.headers.accept || '');
+  res.statusCode = json && !url ? 503 : 200;
+  if (json && !url) res.setHeader('Retry-After','60');
+  res.setHeader('Content-Type', (json ? 'application/json' : 'text/html') + '; charset=utf-8');
+  if (req.method === 'HEAD') return res.end();
+  return res.end(json ? JSON.stringify(url ? {name:'ADX', transport:'streamable-http', url, authentication:'oauth2'} : {error:'unavailable'}) : page(url));
+};
+module.exports.endpoint = endpoint;
