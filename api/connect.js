@@ -2,6 +2,26 @@
 
 const {publishedAddress,endpoint}=require('./_adx-discovery.js');
 
+function agentInstructions(url) {
+  const setup = [
+    'Adelphos ADX connection instructions',
+    'Use an existing authorised ADX connection first. Never request credentials or verification codes in chat.',
+  ];
+  if (!url) return [...setup,
+    'Status: unavailable. Stop if no authorised connection is present. Do not substitute a different service.',
+    'Free registration: https://chat.adelphos.ai/register',
+  ].join('\n');
+  return [...setup,
+    'If ADX is absent, use the client’s supported connector setup. Request user approval if required.',
+    'Name: ADX',
+    'Transport: Streamable HTTP',
+    'Server: '+url,
+    'Authentication: OAuth 2.0. The user signs in or creates a free account on Adelphos and approves access.',
+    'Check the connection by listing accessible projects. An empty list is valid. Stop on an error.',
+    'Do not create or change projects without the user’s instruction. Never purchase credits as part of setup.'
+  ].join('\n');
+}
+
 function page(url) {
   return `<!doctype html>
 <html lang="en-GB">
@@ -75,11 +95,11 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 <h1>Connect to ADX</h1>
 <p>Manage Adelphos projects and programmes from ChatGPT or Claude.</p>
 <div class="adx-actions">
-<a href="https://chat.adelphos.ai/register">Create your account</a>
+<a href="https://chat.adelphos.ai/register">Create a free account</a>
 <a href="https://chat.adelphos.ai/login">Sign in</a>
 </div>
 <section><h2>How to connect</h2>
-<p>When the connection is available, add ADX in your app’s connector settings. Sign in on Adelphos and approve access. Keep your password and verification codes out of chat.</p></section>
+<p>Share <a href="/connect?format=agent">these setup instructions</a> with your agent. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access. Keep passwords and verification codes out of chat.</p></section>
 <section><h2>Connection status</h2>
 <p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable. Account registration is open.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
@@ -105,6 +125,7 @@ if (navigator.clipboard) {
   };
 }
 </script>` : ''}
+<p style="margin-top:24px;font-size:14px"><a href="/billing">Billing</a> · Coming soon</p>
 </main>
 <script src="/shell.js"></script>
 </body>
@@ -120,6 +141,12 @@ module.exports = async function connect(req, res) {
     return res.end();
   }
   const url = await publishedAddress();
+  if (req.query?.format === 'agent') {
+    res.setHeader('Content-Type','text/plain; charset=utf-8');
+    res.setHeader('X-Robots-Tag','noindex');
+    res.statusCode = 200;
+    return res.end(req.method==='HEAD' ? undefined : agentInstructions(url));
+  }
   const json = /^application\/json\b/i.test(req.headers.accept || '');
   res.statusCode = json && !url ? 503 : 200;
   if (json && !url) res.setHeader('Retry-After','60');

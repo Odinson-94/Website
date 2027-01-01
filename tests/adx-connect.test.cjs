@@ -3,9 +3,9 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const handler=require('../api/connect.js');
 const base='https://example.adelphos.ai/adx';
-async function request(method='GET',accept='text/html') {
+async function request(method='GET',accept='text/html',format) {
   let out={headers:{},setHeader(k,v){this.headers[k]=v},end(v){this.body=v}};
-  await handler({method,headers:{accept,host:'wrong.invalid',cookie:'private=never-show',authorization:'Bearer never-show'},query:{url:'https://wrong.invalid'}},out);
+  await handler({method,headers:{accept,host:'wrong.invalid',cookie:'private=never-show',authorization:'Bearer never-show'},query:{format,url:'https://wrong.invalid'}},out);
   return out;
 }
 test('only explicit Adelphos origins and path components are accepted',()=>{
@@ -123,4 +123,36 @@ test('only connection instructions are public in both states',async t=>{
     const json=JSON.parse((await request('GET','application/json')).body);
     assert.deepEqual(Object.keys(json).sort(),state==='on'?['authentication','name','transport','url']:['error']);
   }
+});
+
+test('agent setup uses the same gate and never delivers private material',async t=>{
+  const {fake,issuer}=fixture();
+  t.mock.method(global,'fetch',fake);
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  process.env.ADX_MCP_ISSUER=issuer;
+  for(const state of ['off','on']){
+    process.env.ADX_MCP_PUBLISHED=state;
+    const result=await request('GET','text/plain','agent');
+    assert.equal(result.statusCode,200);
+    assert.equal(result.headers['Content-Type'],'text/plain; charset=utf-8');
+    assert.equal(result.headers['Cache-Control'],'no-store');
+    assert.doesNotMatch(result.body,/never-show|wrong.invalid|inputSchema|tools\/list|tools\/call|<script/i);
+    if(state==='off'){
+      assert.match(result.body,/unavailable/);
+      assert.doesNotMatch(result.body,/api\/mcp/);
+    } else {
+      assert(result.body.includes('Server: '+base+'/api/mcp'));
+      assert.match(result.body,/OAuth 2/);
+    }
+    assert.equal((await request('HEAD','text/plain','agent')).body,undefined);
+    const html=(await request()).body;
+    assert.match(html,/href="\/billing"/);
+    assert.match(html,/href="\/connect[?]format=agent"/);
+  }
+});
+test('billing is a static placeholder with no payment flow',()=>{
+  const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../billing/index.html'),'utf8');
+  assert.match(html,/<h1>Coming soon<\/h1>/);
+  assert.doesNotMatch(html,/<(?:script|form|input|iframe|button)|checkout|stripe|payment/i);
+  assert.deepEqual(Array.from(html.matchAll(/<a href="([^"]+)"/g),m=>m[1]),['/connect']);
 });
