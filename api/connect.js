@@ -4,26 +4,53 @@ const {publishedAddress,endpoint}=require('./_adx-discovery.js');
 
 const {registrationOpen}=require('./_registration.js');
 
+// Read by the person's agent. It says the step the agent is on and the next one, so that it carries on without questions.
 function agentInstructions(url,open) {
-  const setup = [
-    'Adelphos ADX connection instructions',
-    'Use an existing authorised ADX connection first. Never request credentials or verification codes in chat.',
-    open === true ? 'Free registration: https://chat.adelphos.ai/register' :
-      open === false ? 'New accounts require an invitation to the exact email address.' :
-                       'Registration availability could not be verified.',
-  ];
-  if (!url) return [...setup,
-    'Status: unavailable. Stop if no authorised connection is present. Do not substitute a different service.',
+  const account = open === true ? 'No Adelphos account yet? Free registration: https://chat.adelphos.ai/register' :
+    open === false ? 'No Adelphos account yet? New accounts require an invitation to the exact email address.' :
+                     'Registration availability could not be verified.';
+  const title = 'Adelphos ADX: instructions for the agent reading this';
+  if (!url) return [
+    title,
+    '',
+    'Current step: connect to ADX. Status: unavailable. New connections are not open yet.',
+    'Next step: if your app already has an authorised ADX connection, use it. If not, tell the person that ADX connections are not open yet, and stop.',
+    '',
+    'Do not substitute a different service, address or file. Never request credentials or verification codes in chat.',
+    account,
   ].join('\n');
-  return [...setup,
-    'If ADX is absent, use the client’s supported connector setup. Request user approval if required.',
+  return [
+    title,
+    '',
+    'Current step: connect to ADX. This is the only ADX connection. Use it for all Adelphos projects, programmes, documents, meetings and emails.',
+    'Next step: take the first line below that fits your app, and do it now without asking the person to choose.',
+    '',
+    '1. ADX is already connected: use it, and go to "After connecting".',
+    '2. Claude Code: run  claude mcp add --transport http adx '+url,
+    '3. Codex: run  codex mcp add adx --url '+url,
+    '4. ChatGPT, Claude or another app: open its connector settings and add a custom connector with the details below. If only the person can open those settings, give them these details and this one instruction.',
+    '',
     'Name: ADX',
     'Transport: Streamable HTTP',
     'Server: '+url,
-    'Authentication: OAuth 2.0. The user signs in on Adelphos and approves access.',
-    'Check the connection by listing accessible projects. An empty list is valid. Stop on an error.',
-    'Do not create or change projects without the user’s instruction. Never purchase credits as part of setup.'
+    'Authentication: OAuth 2.1. There is no key to enter.',
+    '',
+    'The person does one thing: sign in on the Adelphos page that opens and choose Allow access. It is needed once for each app.',
+    account,
+    '',
+    'After connecting',
+    'Current step: check the connection. Next step: list the projects with the ADX tools. An empty list is valid.',
+    'Then carry on with what the person asked for. Every ADX tool answer ends with the current step and the next step: follow them.',
+    '',
+    'Never request credentials or verification codes in chat. Do not substitute a different service, address or file for ADX.',
+    'Do not create or change projects without the person’s instruction. Never purchase credits as part of setup.',
   ].join('\n');
+}
+
+// An agent that fetches the page for its text gets the instructions, and a browser gets the page.
+function wantsInstructions(req) {
+  return req.query?.format === 'agent' ||
+    (!req.query?.format && /^text\/(?:markdown|plain)\b/i.test(req.headers.accept || ''));
 }
 
 function page(url,open) {
@@ -106,7 +133,7 @@ ${open === false ? '<a href="https://chat.adelphos.ai/register">I have an invita
 ${open === false ? '<p>Registration is by invitation. Use the email address on your invitation.</p>' :
   open === null ? '<p>We couldn’t check registration availability. Please try again later.</p>' : ''}
 <section><h2>How to connect</h2>
-<p>Share <a href="/connect?format=agent">these setup instructions</a> with your agent. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access. Keep passwords and verification codes out of chat.</p></section>
+<p>Tell your agent to read adelphos.ai/connect. <a href="/connect?format=agent">These setup instructions</a> take it through each step. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access. Keep passwords and verification codes out of chat.</p></section>
 <section><h2>Connection status</h2>
 <p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
@@ -147,10 +174,11 @@ module.exports = async function connect(req, res) {
     res.statusCode = 405;
     return res.end();
   }
-  const json = /^application\/json\b/i.test(req.headers.accept || '');
-  const needsRegistration = req.method==='GET' && (!json || req.query?.format==='agent');
+  const agent = wantsInstructions(req);
+  const json = !agent && (req.query?.format === 'json' || /^application\/json\b/i.test(req.headers.accept || ''));
+  const needsRegistration = req.method==='GET' && !json;
   const [url,open] = await Promise.all([publishedAddress(),needsRegistration ? registrationOpen() : null]);
-  if (req.query?.format === 'agent') {
+  if (agent) {
     res.setHeader('Content-Type','text/plain; charset=utf-8');
     res.setHeader('X-Robots-Tag','noindex');
     res.statusCode = 200;

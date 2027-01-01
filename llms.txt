@@ -2,6 +2,12 @@
 
 > Adelphos AI ships seven flagship apps and three managed agentic services that take hours per week off MEP engineers — built on the MEP Bridge platform with 191 MCP tools and 163 Revit commands.
 
+## Agents: connect to ADX first
+
+To work with Adelphos projects, programmes, documents, meetings or emails, use the ADX connection (MCP). It is the only one. Do not work from the website's pages in its place.
+
+- [Connect to ADX](https://adelphos.ai/connect?format=agent): Read this first. It gives the current step and the next step for your app.
+
 ## Apps (self-serve)
 
 - [Revit Copilot](https://adelphos.ai/apps/revit-copilot): An AI engineer that lives inside Revit and runs the model with you.

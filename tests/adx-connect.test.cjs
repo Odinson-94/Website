@@ -146,12 +146,33 @@ test('agent setup uses the same gate and never delivers private material',async 
     } else {
       assert(result.body.includes('Server: '+base+'/api/mcp'));
       assert.match(result.body,/OAuth 2/);
+      assert(result.body.includes('claude mcp add --transport http adx '+base+'/api/mcp'));
     }
+    assert.match(result.body,/^Current step: /m); assert.match(result.body,/Next step: /);
+    // An agent that asks for text is given the instructions at the page's own address.
+    for(const accept of ['text/markdown, text/html, */*','text/plain'])
+      assert.equal((await request('GET',accept)).body,result.body);
+    for(const accept of ['text/html,application/xhtml+xml,*/*;q=0.8','*/*'])
+      assert.match((await request('GET',accept)).body,/^<!doctype html>/);
+    assert.deepEqual(JSON.parse((await request('GET','*/*','json')).body),JSON.parse((await request('GET','application/json')).body));
     assert.equal((await request('HEAD','text/plain','agent')).body,undefined);
     const html=(await request()).body;
     assert.match(html,/href="\/billing"/);
     assert.match(html,/href="\/connect[?]format=agent"/);
   }
+});
+test('every way into the site leads an agent to the same instructions',()=>{
+  const read=name=>require('node:fs').readFileSync(require('node:path').join(__dirname,'..',name),'utf8');
+  const llms=read('llms.txt');
+  assert(llms.indexOf('https://adelphos.ai/connect?format=agent')<llms.indexOf('## Apps'));
+  assert.match(read('index.html'),/<noscript>[^]*?href="\/connect[?]format=agent"[^]*?<\/noscript>/);
+  const {rewrites,headers}=JSON.parse(read('vercel.json'));
+  const to=Object.fromEntries(rewrites.map(r=>[r.source,r.destination]));
+  assert.equal(to['/.well-known/mcp.json'],'/api/connect?format=json');
+  for(const path of ['/agents.md','/AGENTS.md']) assert.equal(to[path],'/api/connect?format=agent');
+  assert(headers[0].headers.some(h=>h.key==='Link' && h.value.includes('/connect?format=agent')));
+  // The server's address is only ever given by /connect, once it answers.
+  for(const text of [llms,read('index.html'),read('vercel.json')]) assert.doesNotMatch(text,/adx\/api\/mcp/);
 });
 test('billing is a static placeholder with no payment flow',()=>{
   const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../billing/index.html'),'utf8');
