@@ -332,7 +332,21 @@ test('no question is answered with the page\'s own description', () => {
     const words = fs.readFileSync(path.join(folder, file), 'utf8');
     const description = (words.match(/"@type": "WebPage".*?"description": "(.*?)"/) || [])[1];
     for (const [, question, answer] of words.matchAll(/<summary>(.*?)<\/summary><p>(.*?)<\/p>/g)) {
-      if (!/^What (is|does) (the )?[A-Z]/.test(question)) assert.notEqual(answer, description, `${file}: ${question}`);
+      if (!/^What does the .* work out\?$/.test(question)) assert.notEqual(answer, description, `${file}: ${question}`);
     }
+  });
+});
+
+test('every question reads as a person would ask it, and the search data asks the same', () => {
+  const folder = path.join(__dirname, '..', 'calculators');
+  fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html')).forEach((file) => {
+    const words = fs.readFileSync(path.join(folder, file), 'utf8');
+    const shown = Array.from(words.matchAll(/<summary>(.*?)<\/summary>/g), (found) => found[1]);
+    const searched = Array.from(words.matchAll(/"@type": "Question", "name": "(.*?)"/g), (found) => found[1]);
+    assert.deepEqual(shown, searched, file);
+    shown.forEach((question) => {
+      assert.match(question, /^(What|How (do I|many|much)|Do|Does|Can|Are) .*\?$/, `${file}: ${question}`);
+      assert.doesNotMatch(question, /\bi\b|\d ?kw\b|\b(epc|ev|pv)\b|^What (is|size|cable size)( \w+)* for |^(What is|How do I use) [A-Z]/, `${file}: ${question}`);
+    });
   });
 });
