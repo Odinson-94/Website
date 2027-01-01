@@ -46,7 +46,9 @@ async function check(base,issuer,send=fetch) {
 // Limit traffic during a gateway outage and join simultaneous requests on each worker.
 let recent;
 async function publishedAddress() {
-  const {ADX_MCP_PUBLISHED: flag, ADX_MCP_PUBLIC_BASE: base, ADX_MCP_ISSUER: issuer}=process.env;
+  // The public addresses, not secrets. Set ADX_MCP_PUBLISHED to anything but "on" to take the address off the site.
+  const {ADX_MCP_PUBLISHED: flag='on', ADX_MCP_PUBLIC_BASE: base='https://chat.adelphos.ai/adx',
+    ADX_MCP_ISSUER: issuer='https://chat.adelphos.ai/api/adx-oauth'}=process.env;
   if (flag!=='on' || !issuer || !endpoint(base)) return null;
   const key=JSON.stringify([base,issuer]);
   if(!recent || recent.key!==key || Date.now()>=recent.until) {

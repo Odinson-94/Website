@@ -16,7 +16,7 @@ test('only explicit Adelphos origins and path components are accepted',()=>{
 test('disabled and incomplete deployments expose no address',async t=>{
   t.mock.method(global,'fetch',async()=>Response.json({registrationEnabled:false}));
   process.env.ADX_MCP_PUBLIC_BASE=base;
-  delete process.env.ADX_MCP_PUBLISHED;
+  process.env.ADX_MCP_PUBLISHED='off';
   assert.equal((await request()).statusCode,200);
   assert(!(await request()).body.includes('/api/mcp'));
   process.env.ADX_MCP_PUBLISHED='on';
