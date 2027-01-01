@@ -2302,7 +2302,7 @@
       "slug": "scientific-calculator",
       "title": "Scientific Calculator",
       "canonicalTool": "calc_scientific_evaluate",
-      "standard": "Adelphos safe deterministic expression evaluator",
+      "standard": "The usual order of operations",
       "summary": "Evaluate one arithmetic or scientific expression and get the answer.",
       "fields": [
         {
@@ -2342,7 +2342,7 @@
       "id": "calc-zone",
       "slug": "heating-zone-calculator",
       "title": "Heating Zone Calculator",
-      "standard": "Canonical Adelphos room-level zone calculation methods",
+      "standard": "Adelphos room by room method",
       "summary": "Run an explicit room heat-loss, ventilation or small-power calculation without selecting plant or equipment.",
       "modeField": "calculation_mode",
       "inputTransform": "zone-room-register",

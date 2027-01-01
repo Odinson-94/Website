@@ -319,9 +319,20 @@ test('no calculator page shows our own working notes', () => {
   const folder = path.join(__dirname, '..', 'calculators');
   const pages = fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html'));
   assert.ok(pages.length > 30);
-  const ours = /toolbox research|selector journey|browser arithmetic|canonical|protected|HTML report|search intent|workflow boundary|calculation contract/i;
-  [...pages.map((file) => path.join(folder, file)), path.join(__dirname, 'public-calculator-adapter.js')].forEach((file) => {
+  const ours = /toolbox research|selector journey|browser arithmetic|canonical|protected|HTML report|search intent|workflow boundary|calculation contract|expression evaluator|deterministic/i;
+  [...pages.map((file) => path.join(folder, file)), path.join(__dirname, 'public-calculator-adapter.js'), path.join(__dirname, '..', 'data', 'public-calculator-config.json')].forEach((file) => {
     const words = fs.readFileSync(file, 'utf8').replace(/rel="canonical"/g, "").split('\n').filter((line) => !/canonicalTool/.test(line)).join('\n').replace(/class="[^"]*"/g, '');
     assert.doesNotMatch(words, ours, file);
+  });
+});
+
+test('no question is answered with the page\'s own description', () => {
+  const folder = path.join(__dirname, '..', 'calculators');
+  fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html')).forEach((file) => {
+    const words = fs.readFileSync(path.join(folder, file), 'utf8');
+    const description = (words.match(/"@type": "WebPage".*?"description": "(.*?)"/) || [])[1];
+    for (const [, question, answer] of words.matchAll(/<summary>(.*?)<\/summary><p>(.*?)<\/p>/g)) {
+      if (!/^What (is|does) (the )?[A-Z]/.test(question)) assert.notEqual(answer, description, `${file}: ${question}`);
+    }
   });
 });

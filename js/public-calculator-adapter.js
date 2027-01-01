@@ -112,15 +112,19 @@
     return !control.disabled && !field.hidden && !field.whenBlank && control.value === "" && ["number", "select"].includes(field.type);
   }
 
+  // A titled list beside the answer: what was assumed, or what to look out for. Nothing is drawn for no lines.
+  function renderTitledList(container, title, lines, extraClass = "") {
+    if (!lines.length) return;
+    const block = element("div", `public-calculator__warnings ${extraClass}`.trim());
+    const list = element("ul");
+    lines.forEach((line) => list.append(element("li", "", String(line))));
+    block.append(element("strong", "", title), list);
+    container.append(block);
+  }
+
   function renderAssumptions(container, { stated, blank }) {
     const lines = blank.length ? [...stated, `Left blank, so not given to the calculation: ${blank.join(", ")}`] : stated;
-    if (!lines.length) return;
-    const block = element("div", "public-calculator__warnings public-calculator__assumptions");
-    block.append(element("strong", "", "Assumed in this answer"));
-    const list = element("ul");
-    lines.forEach((line) => list.append(element("li", "", line)));
-    block.append(list);
-    container.append(block);
+    renderTitledList(container, "Assumed in this answer", lines, "public-calculator__assumptions");
   }
 
   // The answer in the calculator service's own plain names, units and small tables. The PDF prints the same words.
@@ -154,12 +158,7 @@
       container.append(frame);
     });
     renderAssumptions(container, assumptions);
-    if (!report.warnings.length) return;
-    const block = element("div", "public-calculator__warnings");
-    const list = element("ul");
-    report.warnings.forEach((warning) => list.append(element("li", "", warning)));
-    block.append(element("strong", "", "What to look out for"), list);
-    container.append(block);
+    renderTitledList(container, "What to look out for", report.warnings);
   }
 
   function renderResults(container, calculation, assumptions, calculator) {
@@ -176,7 +175,7 @@
       renderNamedAnswer(container, values.report, assumptions);
       return;
     }
-    // A calculator service from before it sent plain names. This can go once Chat with pull request 2892 is live.
+    // An answer with no plain names: its own figures, main ones first. Take this out when every answer has them.
     const headline = (calculator.headline || [])
       .map(({ path, label, unit }) => [label, valueAt(values, path), unit])
       .filter(([, value]) => value !== undefined && value !== null)
@@ -199,14 +198,7 @@
     renderAssumptions(container, assumptions);
 
     const warnings = [...(calculation.warnings || []), ...(calculator.warningPaths || []).flatMap((path) => valueAt(values, path) || [])];
-    if (warnings.length) {
-      const warningBlock = element("div", "public-calculator__warnings");
-      warningBlock.append(element("strong", "", "Warnings and review points"));
-      const warningList = element("ul");
-      warnings.forEach((warning) => warningList.append(element("li", "", String(warning))));
-      warningBlock.append(warningList);
-      container.append(warningBlock);
-    }
+    renderTitledList(container, "Warnings and review points", warnings);
   }
 
   function fieldControl(field, startValue = field.default) {
