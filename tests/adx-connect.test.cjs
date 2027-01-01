@@ -13,7 +13,8 @@ test('only explicit Adelphos origins and path components are accepted',()=>{
   for (let v of [null, 'https://example.adelphos.ai.evil.org', 'https://user@adelphos.ai', 'http://adelphos.ai', base+'?access_token=s',base+'#fragment', base+'/../evil',base+'<script>',base+'%22',base+'//'])
     assert.equal(handler.endpoint(v),null);
 });
-test('disabled and incomplete deployments expose no address',async()=>{
+test('disabled and incomplete deployments expose no address',async t=>{
+  t.mock.method(global,'fetch',async()=>Response.json({registrationEnabled:false}));
   process.env.ADX_MCP_PUBLIC_BASE=base;
   delete process.env.ADX_MCP_PUBLISHED;
   assert.equal((await request()).statusCode,200);
@@ -36,6 +37,7 @@ function fixture(){
   let status=401;
   const fake=async(url,opts)=>{
     assert.equal(opts.redirect,'error');
+    if(url==='https://chat.adelphos.ai/api/config')return Response.json({registrationEnabled:true});
     if(url===resource){
       assert.equal(JSON.parse(opts.body).method,'tools/list');
       return new Response(null,{status,headers:{'www-authenticate':'Bearer resource_metadata="'+metadata+'"'}});
@@ -77,6 +79,7 @@ test('gateway failures hide the address even with publication enabled',async t=>
   process.env.ADX_MCP_PUBLIC_BASE=base;
   process.env.ADX_MCP_PUBLISHED='on';
   const fn=t.mock.method(global,'fetch',async(url,opts)=>{
+    if(url==='https://chat.adelphos.ai/api/config')return Response.json({registrationEnabled:true});
     assert.equal(url,base+'/api/mcp');
     assert.equal(opts.headers.authorization,undefined);
     assert.equal(opts.headers.cookie,undefined);
@@ -84,7 +87,7 @@ test('gateway failures hide the address even with publication enabled',async t=>
   });
   process.env.ADX_MCP_ISSUER='https://auth.example.test/outage';
   const [html,json]=await Promise.all([request(),request('GET','application/json')]);
-  assert.equal(fn.mock.callCount(),1);
+  assert.equal(fn.mock.callCount(),2);
   assert.equal(html.statusCode,200);
   assert.doesNotMatch(html.body,/api\/mcp|Copy address/);
   assert.match(html.body,/chat\.adelphos\.ai\/register/);
@@ -95,7 +98,7 @@ test('gateway failures hide the address even with publication enabled',async t=>
   process.env.ADX_MCP_ISSUER='https://auth.example.test/timeout';
   fn.mock.mockImplementation(async()=>{throw new Error('timed out')});
   assert.equal((await request()).statusCode,200);
-  assert.equal(fn.mock.callCount(),2);
+  assert.equal(fn.mock.callCount(),4);
 });
 
 test('only connection instructions are public in both states',async t=>{
@@ -155,4 +158,28 @@ test('billing is a static placeholder with no payment flow',()=>{
   assert.match(html,/<h1>Coming soon<\/h1>/);
   assert.doesNotMatch(html,/<(?:script|form|input|iframe|button)|checkout|stripe|payment/i);
   assert.deepEqual(Array.from(html.matchAll(/<a href="([^"]+)"/g),m=>m[1]),['/connect']);
+});
+
+test('public registration follows the live flag independently of MCP status',async t=>{
+  delete process.env.ADX_MCP_PUBLISHED;
+  let flag;
+  const calls=[];
+  t.mock.method(global,'fetch',async(url,opts)=>{
+    calls.push([url,opts.redirect,opts.headers]);
+    if(flag==='timeout')throw new Error('timeout');
+    if(flag==='html')return new Response('<html></html>');
+    return Response.json({registrationEnabled:flag,unrelated:'must-not-leak'});
+  });
+  for(flag of [false,true,null,'false','timeout','html']){
+    const html=(await request()).body;
+    const agent=(await request('GET','text/plain','agent')).body;
+    assert.equal(html.includes('Create a free account'),flag===true);
+    assert.equal(html.includes('I have an invitation'),flag===false);
+    assert.equal(agent.includes('Free registration:'),flag===true);
+    assert.equal(agent.includes('require an invitation'),flag===false);
+    assert.doesNotMatch(agent+html,/must-not-leak|never-show|registration is open/i);
+    assert.equal(html.includes('couldn’t check registration'),typeof flag!=='boolean');
+  }
+  assert.equal(calls.length,12);
+  for(const args of calls)assert.deepEqual(args,['https://chat.adelphos.ai/api/config','error',{Accept:'application/json'}]);
 });
