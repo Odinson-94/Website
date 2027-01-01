@@ -27,6 +27,21 @@ function page(url) {
 <link rel="stylesheet" href="/css/bundles/sandbox.css">
 <link rel="stylesheet" href="/css/bundles/page.css">
 <style>
+html {height:auto;overflow-y:auto;overflow-x:hidden}
+body {height:auto;min-height:100vh;overflow:visible}
+#logo svg {height:56px !important}
+#darkToggle {top:46px}
+@media(max-width:1199px){
+  #logo {left:16px;top:12px}
+  #logo svg {height:40px !important}
+  #darkToggle {top:22px;right:72px}
+  #darkToggle .dark-toggle-label {display:none}
+  #hamburgerBtn {top:12px}
+}
+@media(max-width:400px){
+  #logo svg {height:34px !important}
+  .adx-actions a {width:100%;justify-content:center}
+}
 body {margin:0; background:var(--ad-bg,#f5f3ef);font-family:'Inter Display',Inter,system-ui,sans-serif}
 html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 .sandbox-footer {margin-top:0}
@@ -34,7 +49,7 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 .sandbox-footer .footer-tag {color:inherit}
 @media(max-width:900px){.sandbox-footer .footer-grid{grid-template-columns:1fr 1fr;gap:26px}}
 @media(max-width:600px){.sandbox-footer{padding:32px 24px}.sandbox-footer .footer-grid{grid-template-columns:1fr}.sandbox-footer .footer-bottom{flex-wrap:wrap;gap:18px}}
-.adx-connect {box-sizing:border-box; max-width:820px; margin:auto; padding:clamp(114px,15vh,184px) 24px 90px; line-height:1.6; color:#183347; text-align:left}
+.adx-connect {box-sizing:border-box; max-width:820px; margin:auto; padding:clamp(110px,14vh,154px) 24px 54px; line-height:1.6; color:#183347; text-align:left}
 .dark-mode .adx-connect {color:#edf8ff}
 .adx-connect h1 {font:500 clamp(35px,6vw,58px)/1.08 system-ui; letter-spacing:-.045em; margin:14px 0 22px; color:inherit}
 .adx-connect h2 {font:600 19px/1.3 system-ui; color:inherit; margin:0 0 8px}
@@ -58,13 +73,15 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 <main class="adx-connect">
 <small>Adelphos / ADX Connect</small>
 <h1>Connect to ADX</h1>
-<p>Use ChatGPT or Claude to work with your Adelphos projects and programmes.</p>
+<p>Manage Adelphos projects and programmes from ChatGPT or Claude.</p>
 <div class="adx-actions">
 <a href="https://chat.adelphos.ai/register">Create your account</a>
 <a href="https://chat.adelphos.ai/login">Sign in</a>
 </div>
-<section><h2>ChatGPT and Claude</h2>
-<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'Connections are currently unavailable. You can still create an account or sign in to Adelphos.'}</p></section>
+<section><h2>How to connect</h2>
+<p>When the connection is available, add ADX in your app’s connector settings. Sign in on Adelphos and approve access. Keep your password and verification codes out of chat.</p></section>
+<section><h2>Connection status</h2>
+<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable. Account registration is open.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
 <h2 id="address">Public MCP server</h2>
 <div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" id="copy" hidden>Copy address</button></div>

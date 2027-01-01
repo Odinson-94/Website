@@ -115,6 +115,9 @@ test('only connection instructions are public in both states',async t=>{
     process.env.ADX_MCP_PUBLISHED=state;
     const html=(await request()).body;
     assert.match(html,/bundles\/sandbox[.]css/);
+    assert.match(html,/How to connect/);
+    assert.match(html,/html \{height:auto;overflow-y:auto/);
+    assert.match(html,/@media\(max-width:400px\)/);
     assert.match(html,/shell[.]js/);
     assert.doesNotMatch(html,/download|schema|tools\/list/i);
     const json=JSON.parse((await request('GET','application/json')).body);
