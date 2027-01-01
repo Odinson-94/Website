@@ -145,7 +145,8 @@
     const pathName = location.pathname;
     document.querySelectorAll('#menubar .menu-link[href]').forEach(a => {
       const href = a.getAttribute('href');
-      if (pathName === href || (href !== '/' && pathName.startsWith(href.replace(/\/index\.html$/, '/')))) {
+      const section = href.replace(/\/index\.html$/, '/');
+      if (pathName === section || pathName === href || (section !== '/' && section.endsWith('/') && pathName.startsWith(section))) {
         a.classList.add('menu-link-active');
       }
     });
