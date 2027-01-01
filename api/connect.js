@@ -1,12 +1,6 @@
 'use strict';
 
-// Deployment configuration is the only source of the public URL.
-// Never accept an endpoint, redirect, grant or account identifier from a visitor.
-function endpoint(base) {
-  if (typeof base !== 'string' ||
-      !/^https:\/\/(?:[a-z0-9-]+\.)*adelphos\.ai(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(base)) return null;
-  return base.replace(/\/$/, '') + '/api/mcp';
-}
+const {publishedAddress,endpoint}=require('./_adx-discovery.js');
 
 function page(url) {
   return `<!doctype html>
@@ -68,7 +62,7 @@ if (navigator.clipboard) {
 </html>`;
 }
 
-module.exports = function connect(req, res) {
+module.exports = async function connect(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Vary', 'Accept');
   if (!['GET', 'HEAD'].includes(req.method)) {
@@ -76,7 +70,7 @@ module.exports = function connect(req, res) {
     res.statusCode = 405;
     return res.end();
   }
-  const url = process.env.ADX_MCP_PUBLISHED === 'on' && endpoint(process.env.ADX_MCP_PUBLIC_BASE);
+  const url = await publishedAddress();
   const json = /^application\/json\b/i.test(req.headers.accept || '');
   res.statusCode = url ? 200 : 503;
   if (!url) res.setHeader('X-Robots-Tag', 'noindex');
