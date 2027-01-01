@@ -89,11 +89,35 @@ test('gateway failures hide the address even with publication enabled',async t=>
   assert.doesNotMatch(html.body,/api\/mcp|Copy address/);
   assert.match(html.body,/chat\.adelphos\.ai\/register/);
   assert.match(html.body,/currently unavailable/);
-  assert.match(html.body,/ADX-Programmes-MCP\.json/);
+  assert.doesNotMatch(html.body,/download|schema/i);
   assert.deepEqual(JSON.parse(json.body),{error:'unavailable'});
   assert.equal(json.statusCode,503);
   process.env.ADX_MCP_ISSUER='https://auth.example.test/timeout';
   fn.mock.mockImplementation(async()=>{throw new Error('timed out')});
   assert.equal((await request()).statusCode,200);
   assert.equal(fn.mock.callCount(),2);
+});
+
+test('only connection instructions are public in both states',async t=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+  const files=fs.readdirSync(path.join(__dirname,'../downloads'));
+  assert(!files.some(name=>/adx.*mcp|mcp.*adx/i.test(name)));
+  for(const file of ['shell.js','downloads/index.html','vercel.json']) {
+    assert.doesNotMatch(read(file),/mcp schemas|schema pack|adx.*mcp[.]json/i);
+  }
+  const {fake,issuer}=fixture();
+  t.mock.method(global,'fetch',fake);
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  process.env.ADX_MCP_ISSUER=issuer;
+  for(const state of ['on','off']){
+    process.env.ADX_MCP_PUBLISHED=state;
+    const html=(await request()).body;
+    assert.match(html,/bundles\/sandbox[.]css/);
+    assert.match(html,/shell[.]js/);
+    assert.doesNotMatch(html,/download|schema|tools\/list/i);
+    const json=JSON.parse((await request('GET','application/json')).body);
+    assert.deepEqual(Object.keys(json).sort(),state==='on'?['authentication','name','transport','url']:['error']);
+  }
 });
