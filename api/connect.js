@@ -2,34 +2,38 @@
 
 const {publishedAddress,endpoint}=require('./_adx-discovery.js');
 
-function agentInstructions(url) {
+const {registrationOpen}=require('./_registration.js');
+
+function agentInstructions(url,open) {
   const setup = [
     'Adelphos ADX connection instructions',
     'Use an existing authorised ADX connection first. Never request credentials or verification codes in chat.',
+    open === true ? 'Free registration: https://chat.adelphos.ai/register' :
+      open === false ? 'New accounts require an invitation to the exact email address.' :
+                       'Registration availability could not be verified.',
   ];
   if (!url) return [...setup,
     'Status: unavailable. Stop if no authorised connection is present. Do not substitute a different service.',
-    'Free registration: https://chat.adelphos.ai/register',
   ].join('\n');
   return [...setup,
     'If ADX is absent, use the client’s supported connector setup. Request user approval if required.',
     'Name: ADX',
     'Transport: Streamable HTTP',
     'Server: '+url,
-    'Authentication: OAuth 2.0. The user signs in or creates a free account on Adelphos and approves access.',
+    'Authentication: OAuth 2.0. The user signs in on Adelphos and approves access.',
     'Check the connection by listing accessible projects. An empty list is valid. Stop on an error.',
     'Do not create or change projects without the user’s instruction. Never purchase credits as part of setup.'
   ].join('\n');
 }
 
-function page(url) {
+function page(url,open) {
   return `<!doctype html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ADX Connect · Adelphos</title>
-<meta name="description" content="Create an Adelphos account and check connection availability for ChatGPT and Claude.">
+<meta name="description" content="Check Adelphos account and connection availability for ChatGPT and Claude.">
 <link rel="canonical" href="https://adelphos.ai/connect">
 <link rel="icon" type="image/png" href="/logos/Node%20Logo.png">
 <script>
@@ -95,13 +99,16 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 <h1>Connect to ADX</h1>
 <p>Manage Adelphos projects and programmes from ChatGPT or Claude.</p>
 <div class="adx-actions">
-<a href="https://chat.adelphos.ai/register">Create a free account</a>
+${open === true ? '<a href="https://chat.adelphos.ai/register">Create a free account</a>' : ''}
 <a href="https://chat.adelphos.ai/login">Sign in</a>
+${open === false ? '<a href="https://chat.adelphos.ai/register">I have an invitation</a>' : ''}
 </div>
+${open === false ? '<p>Registration is by invitation. Use the email address on your invitation.</p>' :
+  open === null ? '<p>We couldn’t check registration availability. Please try again later.</p>' : ''}
 <section><h2>How to connect</h2>
 <p>Share <a href="/connect?format=agent">these setup instructions</a> with your agent. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access. Keep passwords and verification codes out of chat.</p></section>
 <section><h2>Connection status</h2>
-<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable. Account registration is open.'}</p></section>
+<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
 <h2 id="address">Public MCP server</h2>
 <div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" id="copy" hidden>Copy address</button></div>
@@ -111,7 +118,7 @@ ${url ? `<p>Use this server address for both apps.</p>
 <section><h2>Claude</h2>
 <p>Open Settings → Connectors and add a custom connector called ADX. Paste the same address, then choose Connect. <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude setup guide</a></p></section>
 <section><h2>Authorise your account</h2>
-<p>Sign in on Adelphos or <a href="https://chat.adelphos.ai/register">create an Adelphos account</a>. Return to the app, review the requested permissions and approve access. If you cannot add a connector, ask your workspace administrator.</p>
+<p>Sign in on Adelphos. Return to the app, review the requested permissions and approve access. If you cannot add a connector, ask your workspace administrator.</p>
 <p>In a new chat with ADX enabled, ask to list the programmes for a project you can open. Keep passwords and sign-in codes out of chat.</p></section>
 <script>
 const copy = document.getElementById('copy');
@@ -140,18 +147,19 @@ module.exports = async function connect(req, res) {
     res.statusCode = 405;
     return res.end();
   }
-  const url = await publishedAddress();
+  const json = /^application\/json\b/i.test(req.headers.accept || '');
+  const needsRegistration = req.method==='GET' && (!json || req.query?.format==='agent');
+  const [url,open] = await Promise.all([publishedAddress(),needsRegistration ? registrationOpen() : null]);
   if (req.query?.format === 'agent') {
     res.setHeader('Content-Type','text/plain; charset=utf-8');
     res.setHeader('X-Robots-Tag','noindex');
     res.statusCode = 200;
-    return res.end(req.method==='HEAD' ? undefined : agentInstructions(url));
+    return res.end(req.method==='HEAD' ? undefined : agentInstructions(url,open));
   }
-  const json = /^application\/json\b/i.test(req.headers.accept || '');
   res.statusCode = json && !url ? 503 : 200;
   if (json && !url) res.setHeader('Retry-After','60');
   res.setHeader('Content-Type', (json ? 'application/json' : 'text/html') + '; charset=utf-8');
   if (req.method === 'HEAD') return res.end();
-  return res.end(json ? JSON.stringify(url ? {name:'ADX', transport:'streamable-http', url, authentication:'oauth2'} : {error:'unavailable'}) : page(url));
+  return res.end(json ? JSON.stringify(url ? {name:'ADX', transport:'streamable-http', url, authentication:'oauth2'} : {error:'unavailable'}) : page(url,open));
 };
 module.exports.endpoint = endpoint;
