@@ -35,18 +35,24 @@ test('read-only status recognises ADX only, and blocks redirects and false posit
   let count=0;
   const check=async (body,status=200)=>probe(async (url,options)=>{
     count++;
-    assert.equal(url,host);assert.equal(options.redirect,'error');
+    assert.equal(url,host);assert.equal(options.redirect,'manual');
     assert.deepEqual(Object.keys(options.headers).sort(),['Accept','Content-Type']);
     assert.deepEqual(JSON.parse(options.body),{jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
     return Response.json(body,{status});
   });
   assert.equal(await check({jsonrpc:'2.0',id:1,result:pack}),'schemas_reachable');
   assert.equal(await check({code:'adx.signed_out'},401),'sign_in_required');
-  assert.equal(await check({},401),'unavailable');
-  assert.equal(await check({result:{tools:[]}}),'unavailable');
+  assert.equal(await check({},401),'unrecognised_auth_challenge');
+  assert.equal(await check({result:{tools:[]}}),'unexpected_schema');
   assert.equal(await check({},404),'route_not_found');
-  assert.equal(await probe(async()=>new Response('<html></html>')),'unavailable');
-  assert.equal(count,5);
+  assert.equal(await probe(async()=>new Response('<html></html>')),'non_mcp_response');
+  assert.equal(await check({},302),'redirected');
+  assert.equal(await check({},405),'post_not_allowed');
+  assert.equal(await check({},403),'access_denied');
+  assert.equal(await check({},502),'service_error');
+  assert.equal(await check({},429),'rate_limited');
+  assert.equal(await probe(async()=>{throw new DOMException('test','TimeoutError')}),'timeout');
+  assert.equal(count,10);
 });
 test('pack has a stable download path and browser attachment header',()=>{
   const config=require('../vercel.json');
