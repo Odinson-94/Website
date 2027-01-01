@@ -2,6 +2,7 @@
   "_comment": "Single source of truth for the top menubar. Used by /shell.js. Three dropdown styles: 'dropdown' (children loaded from another JSON), 'dropdown-inline' (children listed inline), 'coming-soon' (decorative).",
   "items": [
     { "label": "Home",     "href": "/index.html" },
+    { "label": "ADX Connect", "href": "/connect" },
     { "label": "Roadmap",  "href": "/roadmap/" },
     { "label": "Contact",  "href": "/contact/" },
     {

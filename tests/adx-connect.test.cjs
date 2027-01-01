@@ -16,7 +16,7 @@ test('only explicit Adelphos origins and path components are accepted',()=>{
 test('disabled and incomplete deployments expose no address',async()=>{
   process.env.ADX_MCP_PUBLIC_BASE=base;
   delete process.env.ADX_MCP_PUBLISHED;
-  assert.equal((await request()).statusCode,503);
+  assert.equal((await request()).statusCode,200);
   assert(!(await request()).body.includes('/api/mcp'));
   process.env.ADX_MCP_PUBLISHED='on';
   delete process.env.ADX_MCP_PUBLIC_BASE;
@@ -85,12 +85,15 @@ test('gateway failures hide the address even with publication enabled',async t=>
   process.env.ADX_MCP_ISSUER='https://auth.example.test/outage';
   const [html,json]=await Promise.all([request(),request('GET','application/json')]);
   assert.equal(fn.mock.callCount(),1);
-  assert.equal(html.statusCode,503);
-  assert.doesNotMatch(html.body,/api\/mcp|Copy address|register/);
+  assert.equal(html.statusCode,200);
+  assert.doesNotMatch(html.body,/api\/mcp|Copy address/);
+  assert.match(html.body,/chat\.adelphos\.ai\/register/);
+  assert.match(html.body,/currently unavailable/);
+  assert.match(html.body,/ADX-Programmes-MCP\.json/);
   assert.deepEqual(JSON.parse(json.body),{error:'unavailable'});
   assert.equal(json.statusCode,503);
   process.env.ADX_MCP_ISSUER='https://auth.example.test/timeout';
   fn.mock.mockImplementation(async()=>{throw new Error('timed out')});
-  assert.equal((await request()).statusCode,503);
+  assert.equal((await request()).statusCode,200);
   assert.equal(fn.mock.callCount(),2);
 });
