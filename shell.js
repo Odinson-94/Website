@@ -254,6 +254,7 @@
         <div>
           <h4>Resources</h4>
           <ul>
+            <li><a href="/connect">Connect ADX to ChatGPT or Claude</a></li>
             <li><a href="/resources/index.html">Free Families</a></li>
             <li><a href="/resources/index.html">Free Templates</a></li>
             <li><a href="/resources/index.html">Free Asset Data</a></li>

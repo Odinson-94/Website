@@ -18,6 +18,7 @@
       "schedule": "15 3 * * *"
     }
   ],
+  "rewrites": [{ "source": "/connect", "destination": "/api/connect" }],
   "redirects": [
     {
       "source": "/:path*",
