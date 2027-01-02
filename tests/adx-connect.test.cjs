@@ -66,13 +66,30 @@ test('both clients see one public OAuth endpoint without JavaScript',async t=>{
   process.env.ADX_MCP_PUBLISHED='on';
   const page=(await request());
   assert.equal(page.statusCode,200);
-  assert.equal(page.body.split(base+'/api/mcp').length,2);
+  // The person's box, and the agent's own steps: one address throughout.
+  assert.match(page.body,/<code id="endpoint"[^>]*>https:\/\/example\.adelphos\.ai\/adx\/api\/mcp<\/code>/);
+  assert.deepEqual([...new Set(page.body.match(/https:[^\s"<]*\/api\/mcp/g))],[base+'/api/mcp']);
   assert.match(page.body,/ChatGPT/); assert.match(page.body,/Claude/);
   assert.match(page.body,/chat.adelphos.ai\/register/);
   assert.doesNotMatch(page.body,/never-show|wrong.invalid|checkout|stripe/i);
   assert.deepEqual(JSON.parse((await request('GET','application/json')).body),{name:'ADX',transport:'streamable-http',authentication:'oauth2',url:base+'/api/mcp'});
   assert.equal((await request('HEAD')).body,undefined);
   assert.equal((await request('POST')).statusCode,405);
+});
+
+test('the page itself tells an agent every step, so nobody has to explain it',async t=>{
+  const {fake,issuer}=fixture();
+  t.mock.method(global,'fetch',fake);
+  process.env.ADX_MCP_ISSUER=issuer;
+  process.env.ADX_MCP_PUBLIC_BASE=base;
+  for(const state of ['on','off']){
+    process.env.ADX_MCP_PUBLISHED=state;
+    const html=(await request('GET','*/*')).body,agent=(await request('GET','text/plain','agent')).body;
+    const shown=html.match(/<pre>([^]*?)<\/pre>/)[1].replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(n));
+    assert.equal(shown,agent);
+    assert.equal(shown.includes('https://example.adelphos.ai/api/adx-oauth/agent'),state==='on');
+    assert.equal(html.includes('Copy for my agent'),state==='on');
+  }
 });
 
 test('gateway failures hide the address even with publication enabled',async t=>{
