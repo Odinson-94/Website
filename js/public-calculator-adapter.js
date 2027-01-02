@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const ASSET_REVISION = "20260807-blockchat1";
+  const ASSET_REVISION = "20261231-drainage1";
   const CONFIG_URL = `/data/public-calculator-config.json?v=${ASSET_REVISION}`;
   const RESPONSIBILITY_NOTICE = "The user is responsible for verifying every input, assumption, standard, result and its suitability, and for obtaining competent-person review. Adelphos accepts no responsibility for decisions made using this calculation.";
 
@@ -73,7 +73,25 @@
     return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row);
   }
 
-  function flatten(value, prefix, rows, depth) {
+  // A calculator's resultLabels name a figure by its path (a row of a list as "*"), with its unit; null leaves it out.
+  function namedResult(labels, keys) {
+    if (!labels || !keys.length) return undefined;
+    const path = keys.map((key) => (typeof key === "number" ? "*" : key)).join(".");
+    if (!Object.prototype.hasOwnProperty.call(labels, path)) return undefined;
+    const named = labels[path];
+    if (named === null) return null;
+    const row = [...keys].reverse().find((key) => typeof key === "number");
+    return { label: named.label.replace("{n}", row === undefined ? "" : String(row + 1)), unit: named.unit || "" };
+  }
+
+  function flatten(value, prefix, rows, depth, labels, keys = []) {
+    const named = namedResult(labels, keys);
+    if (named === null) return;
+    if (named && (value === null || typeof value !== "object")) {
+      const shown = value === null || value === undefined ? "—" : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
+      rows.push([named.label, named.unit && shown !== "—" ? `${shown} ${named.unit}` : shown, depth]);
+      return;
+    }
     if (depth > 5) {
       rows.push([prefix, "Nested result", depth]);
       return;
@@ -83,14 +101,14 @@
       return;
     }
     if (Array.isArray(value)) {
-      value.forEach((item, index) => flatten(item, `${prefix} ${index + 1}`.trim(), rows, depth + 1));
+      value.forEach((item, index) => flatten(item, `${prefix} ${index + 1}`.trim(), rows, depth + 1, labels, [...keys, index]));
       return;
     }
     if (typeof value === "object") {
       Object.entries(value).forEach(([key, item]) => {
         if (SERVICE_KEYS.includes(key)) return;
         const label = `${prefix} ${key.replaceAll("_", " ")}`.trim();
-        flatten(item, label, rows, depth + 1);
+        flatten(item, label, rows, depth + 1, labels, [...keys, key]);
       });
       return;
     }
@@ -128,7 +146,7 @@
     const heading = element("div", "public-calculator__result-heading");
     heading.append(element("span", "public-calculator__eyebrow", "Protected Adelphos result"));
     heading.append(element("h3", "", calculation.title || "Calculation results"));
-    const state = element("span", "public-calculator__state", calculation.state || calculation.overallState || "REVIEW");
+    const state = element("span", "public-calculator__state", calculation.state || calculation.overallState || calculator.stateWords || "REVIEW");
     heading.append(state);
     container.append(heading);
 
@@ -144,7 +162,7 @@
     }
 
     let rows = [];
-    flatten(values, "", rows, 0);
+    flatten(values, "", rows, 0, calculator.resultLabels);
     if (rows.length > LINES_SHOWN) rows = mainFiguresFirst(rows);
     container.append(resultList(rows.slice(0, LINES_SHOWN)));
     if (rows.length > LINES_SHOWN) {

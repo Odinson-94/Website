@@ -264,6 +264,26 @@ test('Cable Sizing leads with the size and voltage drop, and shows what was not 
   assert.doesNotMatch(p.$('.public-calculator__result').textContent, /_internal/);
 });
 
+test('Drainage Fall names every figure in plain words with its unit, and starts as ADX does', async () => {
+  const p = await publishedPage('calc-drainage');
+  assert.equal(p.$('[name="units_served"]').value, '1');
+  assert.equal(p.$('[name="ks_mm"]').value, '0.25');
+  const pipe = (name, bore, capacity, speed) => ({ pipe: name, id_mm: bore, capacity_l_s: capacity, velocity_m_s: speed });
+  answerWith(p, {
+    ok: true, psychrometrics: { w_on_kg_kg: 0.010244, w_off_kg_kg: 0.008288, dry_air_mass_flow_kg_s: 0.4675, condensate_per_unit_kg_h: 3.29 },
+    units_served: 1, condensate_kg_h: 3.29, safety_factor: 1.5, design_flow_l_s: 0.00137, fall: 0.01, filling_degree: 0.5, ks_mm: 0.25,
+    capacity_table: [pipe('21.5 mm overflow', 19, 0.0316, 0.223), pipe('32 mm waste', 28, 0.0939, 0.305)],
+    selected_pipe: pipe('21.5 mm overflow', 19, 0.0316, 0.223),
+    warnings: ['Pipe internal diameters are typical values.'],
+  });
+  await p.calculate();
+  assert.deepEqual(shownFirst(p).slice(0, 5), ['Drain pipe=21.5 mm overflow', 'Bore=19 mm', 'Capacity=0.032 l/s', 'Speed=0.223 m/s', 'Water made=3.29 kg/h']);
+  const text = p.$('.public-calculator__result').textContent;
+  for (const plain of ['Moisture on the coil', 'Dry air flow', 'Design flow', '0.00137 l/s', 'Pipe 2 capacity', '0.0939 l/s']) assert.match(text, new RegExp(plain.replace('.', '\\.')));
+  assert.doesNotMatch(text, /kg kg|l s|REVIEW|Ok|psychrometrics|capacity table/);
+  assert.match(p.$('.public-calculator__warnings').textContent, /typical values/);
+});
+
 test('a measured decimal is accepted, a part of a room is not', async () => {
   const p = await publishedPage('calc-heat-loss');
   p.type('[name="glazing_area_m2"]', '4.32');
