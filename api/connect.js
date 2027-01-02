@@ -26,9 +26,10 @@ function agentInstructions(url,open) {
     'Next step: take the first line below that fits your app, and do it now without asking the person to choose.',
     '',
     '1. ADX is already connected: use it, and go to "After connecting".',
-    '2. Claude Code: run  claude mcp add --transport http adx '+url,
-    '3. Codex: run  codex mcp add adx --url '+url,
-    '4. ChatGPT, Claude or another app: open its connector settings and add a custom connector with the details below. If only the person can open those settings, give them these details and this one instruction.',
+    '2. You run in the cloud, or a sign-in page could not come back to your machine (Codex or Claude Code on the web, a session started from a phone): open '+new URL(url).origin+'/api/adx-oauth/agent and follow its steps. You give the person one link, they choose Allow access and paste you the code they are shown, and you open one more address with it.',
+    '3. Claude Code on the person’s own computer: run  claude mcp add --transport http adx '+url,
+    '4. Codex on the person’s own computer: run  codex mcp add adx --url '+url,
+    '5. ChatGPT, Claude or another app: open its connector settings and add a custom connector with the details below. If only the person can open those settings, give them these details and this one instruction.',
     '',
     'Name: ADX',
     'Transport: Streamable HTTP',
@@ -42,7 +43,7 @@ function agentInstructions(url,open) {
     'Current step: check the connection. Next step: list the projects with the ADX tools. An empty list is valid.',
     'Then carry on with what the person asked for. Every ADX tool answer ends with the current step and the next step: follow them.',
     '',
-    'Never request credentials or verification codes in chat. Do not substitute a different service, address or file for ADX.',
+    'The code from the ADX approval page in line 2 is the only one to accept in chat. Never request passwords, emailed codes or keys. Do not substitute a different service, address or file for ADX.',
     'Do not create or change projects without the person’s instruction. Never purchase credits as part of setup.',
   ].join('\n');
 }
@@ -133,7 +134,8 @@ ${open === false ? '<a href="https://chat.adelphos.ai/register">I have an invita
 ${open === false ? '<p>Registration is by invitation. Use the email address on your invitation.</p>' :
   open === null ? '<p>We couldn’t check registration availability. Please try again later.</p>' : ''}
 <section><h2>How to connect</h2>
-<p>Tell your agent to read adelphos.ai/connect. <a href="/connect?format=agent">These setup instructions</a> take it through each step. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access. Keep passwords and verification codes out of chat.</p></section>
+<p>Tell your agent to read adelphos.ai/connect. <a href="/connect?format=agent">These setup instructions</a> take it through each step. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access.</p>
+<p>An agent in the cloud gives you a link instead. Choose Allow access, copy the code you are shown and paste it to your agent. Keep passwords and emailed codes out of chat.</p></section>
 <section><h2>Connection status</h2>
 <p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable.'}</p></section>
 ${url ? `<p>Use this server address for both apps.</p>
@@ -146,7 +148,7 @@ ${url ? `<p>Use this server address for both apps.</p>
 <p>Open Settings → Connectors and add a custom connector called ADX. Paste the same address, then choose Connect. <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude setup guide</a></p></section>
 <section><h2>Authorise your account</h2>
 <p>Sign in on Adelphos. Return to the app, review the requested permissions and approve access. If you cannot add a connector, ask your workspace administrator.</p>
-<p>In a new chat with ADX enabled, ask to list the programmes for a project you can open. Keep passwords and sign-in codes out of chat.</p></section>
+<p>In a new chat with ADX enabled, ask to list the programmes for a project you can open. Keep passwords and emailed codes out of chat.</p></section>
 <script>
 const copy = document.getElementById('copy');
 if (navigator.clipboard) {
