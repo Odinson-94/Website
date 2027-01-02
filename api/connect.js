@@ -48,6 +48,10 @@ function agentInstructions(url,open) {
   ].join('\n');
 }
 
+// What a person gives their agent, if it has not found this page by itself.
+const ASK = 'Connect to ADX. Open https://adelphos.ai/connect and follow the instructions for agents.';
+const escape = text => text.replace(/[&<>"]/g, c => '&#'+c.charCodeAt(0)+';');
+
 // An agent that fetches the page for its text gets the instructions, and a browser gets the page.
 function wantsInstructions(req) {
   return req.query?.format === 'agent' ||
@@ -113,6 +117,9 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 .adx-address code {overflow-wrap:anywhere; flex:1 1 250px; font:500 15px/1.6 monospace; user-select:all}
 .adx-address button {background:#156082; color:white; border:0; padding:13px 20px; font:600 15px/1.3 system-ui; cursor:pointer; border-radius:6px}
 #copied {display:block; min-height:28px; font-size:14px}
+.adx-connect ol {font:400 16px/1.65 system-ui; margin:0 0 18px; padding-left:22px}
+.adx-connect li {margin-bottom:14px}
+.adx-connect pre {font:400 13px/1.6 'JetBrains Mono',monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 18px; padding:18px; background:#619bb619; border-radius:10px}
 .adx-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:34px}
 .adx-actions a{display:inline-flex;align-items:center;min-height:46px;border-radius:7px;padding:0 18px;text-decoration:none;font-weight:500;border:1px solid #648399}
 .adx-actions a:first-child{background:#156082;color:white;border-color:#156082}
@@ -125,7 +132,7 @@ html.dark-mode body {background:var(--ad-bg-dark,#1a1a1a)}
 <main class="adx-connect">
 <small>Adelphos / ADX Connect</small>
 <h1>Connect to ADX</h1>
-<p>Manage Adelphos projects and programmes from ChatGPT or Claude.</p>
+<p>Manage Adelphos projects and programmes from your own agent, such as ChatGPT, Claude or Codex. Your agent sets itself up. You sign in and allow it once.</p>
 <div class="adx-actions">
 ${open === true ? '<a href="https://chat.adelphos.ai/register">Create a free account</a>' : ''}
 <a href="https://chat.adelphos.ai/login">Sign in</a>
@@ -134,30 +141,34 @@ ${open === false ? '<a href="https://chat.adelphos.ai/register">I have an invita
 ${open === false ? '<p>Registration is by invitation. Use the email address on your invitation.</p>' :
   open === null ? '<p>We couldn’t check registration availability. Please try again later.</p>' : ''}
 <section><h2>How to connect</h2>
-<p>Tell your agent to read adelphos.ai/connect. <a href="/connect?format=agent">These setup instructions</a> take it through each step. If your app asks you to add ADX, use its connector settings. Sign in on Adelphos and approve access.</p>
-<p>An agent in the cloud gives you a link instead. Choose Allow access, copy the code you are shown and paste it to your agent. Keep passwords and emailed codes out of chat.</p></section>
-<section><h2>Connection status</h2>
-<p class="adx-state">${url ? 'Add ADX as a remote MCP connection in each app you use. No installation is needed.' : 'ChatGPT and Claude connections are currently unavailable.'}</p></section>
-${url ? `<p>Use this server address for both apps.</p>
-<h2 id="address">Public MCP server</h2>
-<div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" id="copy" hidden>Copy address</button></div>
-<span role="status" id="copied"></span>
+${url ? `<ol>
+<li>Give this line to your agent. It does the rest itself.
+<div class="adx-address"><code id="ask">${ASK}</code><button type="button" data-copy="ask" hidden>Copy for my agent</button></div></li>
+<li>Open the Adelphos page it gives you, sign in and choose <strong>Allow access</strong>.</li>
+<li>If that page shows a code, press <strong>Copy code</strong> and paste it to your agent.</li>
+</ol>
+<p>You do this once for each app. Keep passwords and emailed codes out of chat.</p>
+<span role="status" id="copied"></span>` : '<p class="adx-state">ChatGPT and Claude connections are currently unavailable.</p>'}</section>
+<section id="agents"><h2>Instructions for agents</h2>
+<p>Are you the agent? Start now with these steps. The person does not need to explain anything.</p>
+<pre>${escape(agentInstructions(url,open))}</pre>
+<p><a href="/connect?format=agent">The same steps as plain text</a></p></section>
+${url ? `<section><h2 id="address">Adding ADX yourself</h2>
+<p>ChatGPT and Claude let only you add a connector. Use this server address in either.</p>
+<div class="adx-address"><code id="endpoint" aria-labelledby="address">${url}</code><button type="button" data-copy="endpoint" hidden>Copy address</button></div></section>
 <section><h2>ChatGPT</h2>
 <p>On the web, open Settings → Apps. If your workspace allows custom apps, enable developer mode and create an app called ADX. Paste the address above and choose OAuth. <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT setup guide</a></p></section>
 <section><h2>Claude</h2>
 <p>Open Settings → Connectors and add a custom connector called ADX. Paste the same address, then choose Connect. <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Claude setup guide</a></p></section>
-<section><h2>Authorise your account</h2>
-<p>Sign in on Adelphos. Return to the app, review the requested permissions and approve access. If you cannot add a connector, ask your workspace administrator.</p>
-<p>In a new chat with ADX enabled, ask to list the programmes for a project you can open. Keep passwords and emailed codes out of chat.</p></section>
 <script>
-const copy = document.getElementById('copy');
-if (navigator.clipboard) {
-  copy.hidden = false;
-  copy.onclick = async () => {
-    const address = document.getElementById('endpoint').textContent;
-    const status = document.getElementById('copied');
-    try { await navigator.clipboard.writeText(address); status.textContent = 'Server address copied.'; }
-    catch { status.textContent = 'Select the server address above and copy it manually.'; }
+if (navigator.clipboard) for (const button of document.querySelectorAll('[data-copy]')) {
+  const label = button.textContent, status = document.getElementById('copied');
+  button.hidden = false;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent);
+      button.textContent = status.textContent = 'Copied'; setTimeout(() => { button.textContent = label; }, 2000);
+    } catch { status.textContent = 'Select the text and copy it yourself.'; }
   };
 }
 </script>` : ''}
