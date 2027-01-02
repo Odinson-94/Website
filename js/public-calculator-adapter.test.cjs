@@ -4,6 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
@@ -292,4 +293,60 @@ test('a text box stops at its limit, and the server refuses anything longer', as
     if (field.type === 'repeater') starts(field.itemFields || []);
   });
   for (const each of calculators.values()) starts(each.fields);
+});
+
+test('an answer with plain names shows them as they are, with its tables and warnings', async () => {
+  const p = await page();
+  answerWith(p, {
+    storage_volume_l: 125.4,
+    report: {
+      answer: [
+        { title: 'The answer', lines: [{ name: 'Storage needed', value: '125.4 litres' }] },
+        { title: 'Draw-offs', columns: ['Draw-off', 'Water each (litres)'], rows: [['Bath', '100'], ['Shower', '45']] },
+      ],
+      warnings: ['Store the water at 60 °C or more.'],
+    },
+  });
+  await p.calculate();
+  const result = p.$('.public-calculator__result');
+  assert.deepEqual(shownFirst(p), ['Storage needed=125.4 litres']);
+  assert.deepEqual(Array.from(result.querySelectorAll('th, td'), (cell) => cell.textContent), ['Draw-off', 'Water each (litres)', 'Bath', '100', 'Shower', '45']);
+  assert.match(p.$('.public-calculator__warnings').textContent, /Store the water at 60 °C or more/);
+  assert.doesNotMatch(result.textContent, /storage volume l|REVIEW/);
+});
+
+test('no calculator page shows our own working notes', () => {
+  const folder = path.join(__dirname, '..', 'calculators');
+  const pages = fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html'));
+  assert.ok(pages.length > 30);
+  const ours = /toolbox research|selector journey|browser arithmetic|canonical|protected|HTML report|search intent|workflow boundary|calculation contract|expression evaluator|deterministic/i;
+  [...pages.map((file) => path.join(folder, file)), path.join(__dirname, 'public-calculator-adapter.js'), path.join(__dirname, '..', 'data', 'public-calculator-config.json')].forEach((file) => {
+    const words = fs.readFileSync(file, 'utf8').replace(/rel="canonical"/g, "").split('\n').filter((line) => !/canonicalTool/.test(line)).join('\n').replace(/class="[^"]*"/g, '');
+    assert.doesNotMatch(words, ours, file);
+  });
+});
+
+test('no question is answered with the page\'s own description', () => {
+  const folder = path.join(__dirname, '..', 'calculators');
+  fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html')).forEach((file) => {
+    const words = fs.readFileSync(path.join(folder, file), 'utf8');
+    const description = (words.match(/"@type": "WebPage".*?"description": "(.*?)"/) || [])[1];
+    for (const [, question, answer] of words.matchAll(/<summary>(.*?)<\/summary><p>(.*?)<\/p>/g)) {
+      if (!/^What does the .* work out\?$/.test(question)) assert.notEqual(answer, description, `${file}: ${question}`);
+    }
+  });
+});
+
+test('every question reads as a person would ask it, and the search data asks the same', () => {
+  const folder = path.join(__dirname, '..', 'calculators');
+  fs.readdirSync(folder, { recursive: true }).filter((file) => file.endsWith('index.html')).forEach((file) => {
+    const words = fs.readFileSync(path.join(folder, file), 'utf8');
+    const shown = Array.from(words.matchAll(/<summary>(.*?)<\/summary>/g), (found) => found[1]);
+    const searched = Array.from(words.matchAll(/"@type": "Question", "name": "(.*?)"/g), (found) => found[1]);
+    assert.deepEqual(shown, searched, file);
+    shown.forEach((question) => {
+      assert.match(question, /^(What|How (do I|many|much)|Do|Does|Can|Are) .*\?$/, `${file}: ${question}`);
+      assert.doesNotMatch(question, /\bi\b|\d ?kw\b|\b(epc|ev|pv)\b|^What (is|size|cable size)( \w+)* for |^(What is|How do I use) [A-Z]/, `${file}: ${question}`);
+    });
+  });
 });
